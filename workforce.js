@@ -800,17 +800,26 @@ async function loadKpiFlags(month) {
     console.warn("[viol] 坏单确认失败:", e && e.message);
   }
   // v3.58.8：违规处罚明细往往晚几天才生成，近 7 天直接用考核明细 4 类筛选兜底
+  // v3.58.27：该兜底要发 4 类 × 多页请求，和出勤达成的 KPI 共用同一接口；改为 30 分钟最多跑一次
+  let recentAllowed = false;
   try {
-    const recentErr = await loadKpiRecent(b, seen);
-    if (recentErr) {
+    const at = Number(localStorage.getItem("wb_kpi_recent_at") || 0);
+    recentAllowed = Date.now() - at > 30 * 60 * 1000;
+    if (recentAllowed) localStorage.setItem("wb_kpi_recent_at", String(Date.now()));
+  } catch (e) { recentAllowed = true; }
+  if (recentAllowed) {
+    try {
+      const recentErr = await loadKpiRecent(b, seen);
+      if (recentErr) {
+        state.errors = state.errors || {};
+        state.errors.viol = ((state.errors.viol ? state.errors.viol + "；" : "") +
+          `近 ${KPI_RECENT_DAYS} 天兜底部分失败：${recentErr}`).slice(0, 240);
+      }
+    } catch (e) {
       state.errors = state.errors || {};
       state.errors.viol = ((state.errors.viol ? state.errors.viol + "；" : "") +
-        `近 ${KPI_RECENT_DAYS} 天兜底部分失败：${recentErr}`).slice(0, 240);
+        `近 ${KPI_RECENT_DAYS} 天兜底失败：${String((e && e.message) || e)}`).slice(0, 240);
     }
-  } catch (e) {
-    state.errors = state.errors || {};
-    state.errors.viol = ((state.errors.viol ? state.errors.viol + "；" : "") +
-      `近 ${KPI_RECENT_DAYS} 天兜底失败：${String((e && e.message) || e)}`).slice(0, 240);
   }
   // 违规明细里明确「申诉成功 / 超时」的单，兜底扫描到的也要剔除
   if (state.violExcluded && state.violExcluded.size) {

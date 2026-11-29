@@ -35,6 +35,10 @@ const API_ATTENDANCE = XT + "xtop.fs.special.realtimeattendance.exportAttendance
 // 出勤统计 → 导出明细数据：按 teamIds + 日期范围一次性返回所有骑手的时段明细
 const API_ATT_DETAIL = XT + "xtop.fs.special.examine.exportStatisticsDetail/1.0";
 const API_KPI_DAY = XT + "xtop.performance.fs.opp.perfDetail.queryDetailList/1.0";
+// v3.58.29：同步导出接口——一次请求返回整张骑手日明细 xlsx（base64），替代 10 页分页
+const API_KPI_EXPORT = XT + "xtop.performance.fs.opp.perfDetail.exportDetail/1.0";
+// v3.58.30：T0 的「橙色风暴」= 服务奖惩 → 橙色风暴（风控抽检），服务端实时数据
+const API_QC_LIST = "https://httpizza.ele.me/alsc-lpd-omp-inspection-prod/qc/fs/judgement/queryQcList";
 const PAGE_SIZE = 90;
 const THROTTLE_MS = 1200;
 const HISTORY_DAYS = 90;
@@ -205,19 +209,25 @@ async function rawApi(api, payload, via) {
     if (!resp || !resp.ok) throw new Error((resp && resp.error) || "静默桥接通道无响应");
     return resp.json;
   }
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
   try {
     const r = await fetch(api, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
       credentials: "include",
       referrerPolicy: "unsafe-url",
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: ctrl ? ctrl.signal : undefined
     });
     return await r.json();
   } catch (e) {
-    const err = new Error("直连失败：" + (e && e.message ? e.message : String(e)));
+    const msg = (e && e.name === "AbortError") ? "请求超时（30 秒）" : (e && e.message ? e.message : String(e));
+    const err = new Error("直连失败：" + msg);
     err.authSuspect = true;
     throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 function unwrap(j) {
@@ -832,9 +842,10 @@ function renderKpiCells() {
     const src = kind === "nonsched" ? non : abn;
     const key = td.dataset.kpiArea;
     const n = key === "*" ? src.total : (src.byArea.get(kpiAreaKey(key)) || 0);
-    td.textContent = k.err ? "—" : (n || "—");
-    td.classList.toggle("has-kpi", !k.err && n > 0);
-    td.title = k.err ? "读取失败：" + k.err
+    td.textContent = (k.err || k.pending) ? "—" : (n || "—");
+    td.classList.toggle("has-kpi", !k.err && !k.pending && n > 0);
+    td.title = k.pending ? "T0 的 KPI 骑手日明细次日生成"
+      : k.err ? "读取失败：" + k.err
       : (n ? `点击查看 ${key === "*" ? "" : shortArea(key) + " "}${kind === "nonsched" ? "非排班达标" : "达标异常"}骑手（${n} 人）` : "");
     td.dataset.kpiCount = String(n || 0);
   }
@@ -848,32 +859,243 @@ function kpiCell(r, i) {
   const c = r && r[i];
   return String(c && c.content != null ? c.content : "").trim();
 }
+const KPI_LS = "wb_att_kpi_v3";
+const KPI_COOL_KEY = "wb_att_kpi_cool_v1";   // 接口限流冷却截止时间（毫秒），冷却期内不再请求
+function loadKpiCache(date) {
+  try {
+    const o = JSON.parse(localStorage.getItem(KPI_LS) || "null");
+    if (!o || o.date !== date || !Array.isArray(o.list)) return null;
+    if (o.raw !== undefined && !(num(o.raw) > 0)) return null;
+    // 旧格式缓存没有 raw，且两个名单都为空 —— 多半是限流时的空缓存，直接丢弃
+    if (o.raw === undefined && !o.list.length && !(Array.isArray(o.nonSched) && o.nonSched.length)) return null;
+    return o;
+  } catch (e) { return null; }
+}
+function saveKpiCache(date, list, nonSched, rawCount) {
+  // 0 行多半是被限流 / 数据未生成，不写入缓存，避免下次直接显示 0
+  if (!(num(rawCount) > 0)) return;
+  try {
+    localStorage.setItem(KPI_LS, JSON.stringify({ date, ts: Date.now(), list, nonSched, raw: num(rawCount) }));
+  } catch (e) { /* ignore */ }
+}
+
+/** KPI 日明细走 SW 代理（不经桥接标签，也不受页面通道影响）。 */
+async function kpiViaProxy(payload) {
+  const r = await extMsg({ type: "FETCH_PROXY", url: API_KPI_DAY, method: "POST",
+    headers: { "Content-Type": "text/plain;charset=UTF-8" }, body: JSON.stringify(payload) });
+  if (!r || r.text == null) throw new Error((r && r.error) || "代理请求失败");
+  let j = null;
+  try { j = JSON.parse(r.text); } catch (e) { /* ignore */ }
+  const res = j && j.result;
+  if (!res || String(res.code) !== "200") {
+    throw new Error((res && (res.message || res.code)) || (j && (j.msg || j.message)) || ("HTTP " + r.status));
+  }
+  return res.data || {};
+}
+
+/** base64 → ArrayBuffer（同步导出返回的 xlsx 内容）。 */
+function b64ToBuffer(b64) {
+  const bin = atob(String(b64 || ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+/** 有效在线时长：秒数 / "9小时47分" / "09:47" 都能解析成秒。 */
+function parseKpiDur(v) {
+  const s = String(v == null ? "" : v).trim();
+  if (!s) return 0;
+  if (/^\d+(\.\d+)?$/.test(s)) return Number(s);
+  const c = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+  if (c) return Number(c[1]) * 3600 + Number(c[2]) * 60 + Number(c[3] || 0);
+  const h = /(\d+)\s*小时/.exec(s), m = /(\d+)\s*分/.exec(s), sec = /(\d+)\s*秒/.exec(s);
+  return (h ? Number(h[1]) * 3600 : 0) + (m ? Number(m[1]) * 60 : 0) + (sec ? Number(sec[1]) : 0);
+}
+/** 解析同步导出的 xlsx：按列名取数，输出与分页接口同样的对象结构。 */
+function parseKpiExportSheets(sheets) {
+  let best = null;
+  for (const sh of sheets || []) {
+    const rows = sh && sh.rows;
+    if (!rows || rows.length < 2) continue;
+    for (let h = 0; h < Math.min(5, rows.length); h++) {
+      const header = (rows[h] || []).map((x) => String(x == null ? "" : x).trim());
+      if (header.includes("骑手ID") || header.includes("骑手id")) {
+        best = { rows, header, start: h + 1 };
+        break;
+      }
+    }
+    if (best) break;
+  }
+  if (!best) return [];
+  const col = Object.create(null);
+  best.header.forEach((h, i) => { if (h && col[h] === undefined) col[h] = i; });
+  const pick = (...names) => { for (const n of names) if (col[n] != null) return col[n]; return -1; };
+  const iRid = pick("骑手ID", "骑手id");
+  const iName = pick("骑手姓名", "骑手名称");
+  const iArea = pick("商圈片名称", "商圈名称");
+  const iOrders = pick("完单量");
+  const iValid = pick("是否有效出勤");
+  const iSched = pick("是否排班");
+  const iStd = pick("骑手达标标准");
+  const iDeliv = pick("考核_妥投单量_不含改派单", "妥投单量");
+  const iOnline = pick("有效在线时长");
+  const iQuitO = pick("同城异商最后离职日期");
+  const iQuitA = pick("同商异片最后离职日期");
+  const iSpec = pick("投机单量");
+  const iGear = pick("是否装备抽检不通过骑手");
+  const cell = (r, i) => (i >= 0 && r[i] != null ? String(r[i]).trim() : "");
+  const yes = (v) => v === "1" || v === "是" || v === "true" || v === "Y";
+  if (iRid < 0) return [];
+  const out = [];
+  for (const r of best.rows.slice(best.start)) {
+    const rid = cell(r, iRid);
+    if (!rid) continue;
+    out.push({
+      rid, name: cell(r, iName), area: cell(r, iArea),
+      orders: num(cell(r, iOrders)), online: parseKpiDur(cell(r, iOnline)),
+      valid: yes(cell(r, iValid)), sched: cell(r, iSched), standard: cell(r, iStd),
+      delivered: num(cell(r, iDeliv)),
+      quitOther: cell(r, iQuitO), quitArea: cell(r, iQuitA),
+      spec: num(cell(r, iSpec)), gear: cell(r, iGear)
+    });
+  }
+  return out;
+}
+/** T0 橙色风暴：今日抽检里「待审核 / 不合格」的骑手（通过的跳过），按骑手去重。 */
+async function loadQcToday(date) {
+  // v3.58.33：橙色风暴只看「抽检日期 = T0」的不通过记录（不再回溯 7 天）
+  const [y, m, d] = String(date).split("-").map(Number);
+  const endMs = new Date(y, m - 1, d, 23, 59, 59).getTime();
+  const startMs = new Date(y, m - 1, d, 0, 0, 0).getTime();
+  const out = new Map();
+  for (let page = 1; page <= 10; page++) {
+    const url = `${API_QC_LIST}?hitTimeStart=${startMs}&hitTimeEnd=${endMs}` +
+      `&pageIndex=${page}&pageSize=100&status=unqualified`;
+    const res = await fetch(url, { credentials: "include", referrerPolicy: "unsafe-url" });
+    const j = await res.json();
+    const d0 = j && j.data;
+    const list = d0 && Array.isArray(d0.data) ? d0.data : [];
+    for (const x of list) {
+      if (!x || x.knightId == null) continue;
+      if (String(x.status) !== "unqualified") continue;   // 只认「不通过」
+      if (String(x.qcTypeName || "") !== "装备抽检") continue;  // v3.58.32：只看装备抽检
+      const rid = String(x.knightId);
+      const hit = x.hitTime ? new Date(x.hitTime) : null;
+      const hitDay = hit ? `${hit.getFullYear()}-${String(hit.getMonth() + 1).padStart(2, "0")}-${String(hit.getDate()).padStart(2, "0")}` : "";
+      const team = String(x.teamName || "");
+      const area = (ASSESS && ASSESS.SITE_TO_AREA && ASSESS.SITE_TO_AREA[team])
+        || loadSiteArea()[team] || team;
+      const reason = (Array.isArray(x.reasons) ? x.reasons : [])
+        .map((r) => String((r && (r.reasonName || r.description)) || "").trim())
+        .filter(Boolean).join("；");
+      const item = {
+        rid, name: String(x.knightName || ""), area,
+        orders: 0, online: 0, valid: false, sched: "—", standard: "",
+        delivered: 0, quitOther: "", quitArea: "", spec: 0, gear: "",
+        qc: true,
+        qcText: `装备抽检 · 不通过${reason ? " · " + reason : ""}${hitDay ? "（" + hitDay + "）" : ""}`,
+        qcReason: reason,
+        teamName: team, qcDay: hitDay, punishTime: x.punishTime || 0
+      };
+      const prev = out.get(rid);
+      if (!prev || (item.punishTime > (prev.punishTime || 0))) out.set(rid, item);
+    }
+    if (!list.length || (d0.total && page * 100 >= d0.total)) break;
+    await sleep(250);
+  }
+  return [...out.values()];
+}
+
+/** 同步导出当天骑手日明细（一次请求），失败/数据过大返回 null 走分页兜底。 */
+async function loadKpiViaExport(date) {
+  const [y, m, d] = String(date).split("-").map(Number);
+  const start = new Date(y, m - 1, d, 0, 0, 0).getTime();
+  const end = new Date(y, m - 1, d, 23, 59, 59).getTime();
+  const payload = { params: { request: {
+    planType: "UPLUS_AGENCY", tabCode: "RIDER_DAY_DATA_UB", queryParam: { ds: [start, end] }
+  } } };
+  const BACKOFF = [8000, 12000, 20000, 30000];
+  let lastErr = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const r = await fetch(API_KPI_EXPORT, {
+        method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
+        credentials: "include", referrerPolicy: "unsafe-url", body: JSON.stringify(payload)
+      });
+      const j = await r.json();
+      const res = j && j.result;
+      const data = res && res.data;
+      if (res && String(res.code) === "200" && data && data.data) {
+        const sheets = await XLSX_READER.read(b64ToBuffer(data.data));
+        return parseKpiExportSheets(sheets);
+      }
+      const msg = (res && res.message) || (j && (j.msg || j.message)) || "同步导出失败";
+      if (/频繁|FREQUENT/i.test(msg)) { lastErr = new Error(msg); await sleep(BACKOFF[attempt] || 30000); continue; }
+      return null;   // DATA_NOT_TOO_MUCH / EXPORT_SUCCESS 等 → 分页兜底
+    } catch (e) {
+      lastErr = e;
+      await sleep(2000);
+    }
+  }
+  throw lastErr || new Error("同步导出失败");
+}
+
+/** KPI 单页请求：限流按 8/12/20/30/45 秒退避，非限流错误改走 SW 代理。 */
+async function kpiFetchPage(payload) {
+  let lastErr = null;
+  const isFreq = (m) => /频繁|FREQUENT|TOO_FREQUENT/i.test(String(m || ""));
+  const BACKOFF = [8000, 12000, 20000, 30000, 45000];
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const r = await fetch(API_KPI_DAY, {
+        method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" },
+        credentials: "include", referrerPolicy: "unsafe-url", body: JSON.stringify(payload)
+      });
+      const j = await r.json();
+      const res = j && j.result;
+      if (!res) throw new Error("接口未返回业务结果");
+      if (String(res.code) !== "200") {
+        const m = res.message || String(res.code);
+        if (isFreq(m)) { lastErr = new Error(m); await sleep(BACKOFF[attempt] || 45000); continue; }
+        throw new Error(m);
+      }
+      return res.data || {};
+    } catch (e) {
+      lastErr = e;
+      const m = String((e && e.message) || e);
+      if (isFreq(m)) { await sleep(BACKOFF[attempt] || 45000); continue; }
+      try {
+        return await kpiViaProxy(payload);
+      } catch (e2) {
+        lastErr = e2;
+        const m2 = String((e2 && e2.message) || e2);
+        if (isFreq(m2)) { await sleep(BACKOFF[attempt] || 45000); continue; }
+        throw e2;
+      }
+    }
+  }
+  throw lastErr || new Error("KPI 明细请求失败");
+}
+
 async function loadKpiDay(date) {
+  // v3.58.29：优先一次请求导出整表（正常 1~2 秒），拿不到再走分页
+  try {
+    const rows = await loadKpiViaExport(date);
+    if (rows && rows.length) return rows;
+  } catch (e) { /* 同步导出失败 → 分页兜底 */ }
   const [y, m, d] = String(date).split("-").map(Number);
   const start = new Date(y, m - 1, d, 0, 0, 0).getTime();
   const end = new Date(y, m - 1, d, 23, 59, 59).getTime();
   const rows = [];
   for (let page = 1; page <= 30; page++) {
-    let data = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        data = await Promise.race([
-          callApi(API_KPI_DAY, { params: { request: {
-            queryParam: { ds: [start, end] }, planType: "UPLUS_AGENCY",
-            tabCode: "RIDER_DAY_DATA_UB", pageIndex: page, pageSize: 100
-          } } }),
-          sleep(20000).then(() => { throw new Error(`KPI 明细第 ${page} 页超时（20 秒）`); })
-        ]);
-        break;
-      } catch (e) {
-        if (attempt >= 1) throw e;
-        await sleep(900);        // 单页偶发失败重试一次，不把整页数据丢掉
-      }
-    }
+    const payload = { params: { request: {
+      queryParam: { ds: [start, end] }, planType: "UPLUS_AGENCY",
+      tabCode: "RIDER_DAY_DATA_UB", pageIndex: page, pageSize: 100
+    } } };
+    const data = await kpiFetchPage(payload);
     const list = Array.isArray(data && data.data) ? data.data : [];
     rows.push(...list);
     if (!list.length || rows.length >= num(data && data.total)) break;
-    await sleep(420);            // 放缓节奏，降低「请求太频繁」
+    await sleep(350);            // 与 v3.57.x 一致：正常情况约 4~6 秒拉完 10 页
   }
   return rows.map((r) => ({
     rid: kpiCell(r, KPI_DAY_IDX.rid),
@@ -900,6 +1122,57 @@ function kpiDurText(sec) {
   return h ? `${h}小时${m ? m + "分" : ""}` : `${m}分钟`;
 }
 async function refreshKpiAbnormal(date, force) {
+  // v3.58.30：T0 的 KPI 日明细次日才生成，当天改为取「橙色风暴」（风控抽检）里待审核 / 不合格的骑手
+  if (isToday(date)) {
+    const qcCache = loadKpiCache(date);
+    if (!force && qcCache && Date.now() - qcCache.ts < 10 * 60 * 1000) {
+      state.kpi = { date, list: qcCache.list, nonSched: [], err: "", qc: true, cachedAt: qcCache.ts };
+      state.kpiAt = Date.now();
+      renderKpiAbnormal();
+      renderKpiCells();
+      return;
+    }
+    if (state.kpiLoadingDate === date && !force) return;
+    state.kpiLoadingDate = date;
+    state.kpiLoadingAt = Date.now();
+    const token = (state.kpiToken = (state.kpiToken || 0) + 1);
+    try {
+      const list = await loadQcToday(date);
+      if (token !== state.kpiToken) return;
+      state.kpi = { date, list, nonSched: [], err: "", qc: true };
+      state.kpiAt = Date.now();
+      saveKpiCache(date, list, [], list.length || 1);
+    } catch (e) {
+      if (token !== state.kpiToken) return;
+      const old = loadKpiCache(date);
+      state.kpi = old
+        ? { date, list: old.list, nonSched: [], err: "", qc: true, cachedAt: old.ts, warn: String((e && e.message) || e) }
+        : { date, list: [], nonSched: [], err: String((e && e.message) || e) };
+      state.kpiAt = Date.now();
+    } finally {
+      if (token === state.kpiToken) { state.kpiLoadingDate = ""; state.kpiLoadingAt = 0; }
+    }
+    renderKpiAbnormal();
+    renderKpiCells();
+    return;
+  }
+  // 限流冷却期内直接给结论，不再打接口（手动点击重试可绕过）
+  if (!force) {
+    let until = 0;
+    try { until = num(localStorage.getItem(KPI_COOL_KEY)); } catch (e) { /* ignore */ }
+    if (until > Date.now()) {
+      const old0 = loadKpiCache(date);
+      if (old0) {
+        state.kpi = { date, list: old0.list, nonSched: old0.nonSched, err: "", cachedAt: old0.ts, warn: "接口限流中" };
+      } else {
+        state.kpi = { date, list: [], nonSched: [], err: `接口限流，预计 ${hhmm(new Date(until))} 后恢复`, coolUntil: until };
+      }
+      state.kpiAt = Date.now();
+      renderKpiAbnormal();
+      renderKpiCells();
+      return;
+    }
+  }
   // v3.58.12：KPI 日明细要翻十几页，render() 每次都会调到；同一天 5 分钟内直接复用，
   // 失败后 60 秒内不再重试，避免反复触发限流导致「读取失败」。
   const k = state.kpi;
@@ -907,6 +1180,15 @@ async function refreshKpiAbnormal(date, force) {
   if (!force && k && k.date === date) {
     if (!k.err && age < 5 * 60 * 1000) { renderKpiAbnormal(); renderKpiCells(); return; }
     if (k.err && age < 60 * 1000) { renderKpiAbnormal(); renderKpiCells(); return; }
+  }
+  const cache = loadKpiCache(date);
+  const cacheAge = cache ? Date.now() - cache.ts : Infinity;
+  if (!force && cache && cacheAge < 2 * 60 * 60 * 1000) {
+    state.kpi = { date, list: cache.list, nonSched: cache.nonSched, err: "", cachedAt: cache.ts };
+    state.kpiAt = Date.now();
+    renderKpiAbnormal();
+    renderKpiCells();
+    return;
   }
   if (state.kpiLoadingDate === date && !force) {
     // v3.58.13：请求卡死时不能让状态永远停在「…」——超过 90 秒视为失效，允许重来
@@ -920,17 +1202,28 @@ async function refreshKpiAbnormal(date, force) {
   try {
     const all = await loadKpiDay(date);
     if (token !== state.kpiToken) return;
-    state.kpi = {
-      date,
-      list: all.filter((x) => x.valid && !x.standard),
-      // 非排班达标：是否排班 = 否，但骑手达标标准拿到了 1~5 档
-      nonSched: all.filter((x) => x.sched === "否" && /^[1-5]$/.test(x.standard)),
-      err: ""
-    };
+    if (!all.length) throw new Error("KPI 明细返回 0 行（多为接口限流或当日数据未生成）");
+    const list = all.filter((x) => x.valid && !x.standard);
+    // 非排班达标：是否排班 = 否，但骑手达标标准拿到了 1~5 档
+    const nonSched = all.filter((x) => x.sched === "否" && /^[1-5]$/.test(x.standard));
+    state.kpi = { date, list, nonSched, err: "", cachedAt: 0 };
     state.kpiAt = Date.now();
+    saveKpiCache(date, list, nonSched, all.length);
+    try { localStorage.removeItem(KPI_COOL_KEY); } catch (e) { /* ignore */ }
   } catch (e) {
     if (token !== state.kpiToken) return;
-    state.kpi = { date, list: [], nonSched: [], err: String((e && e.message) || e) };
+    const msg = String((e && e.message) || e);
+    if (/频繁|FREQUENT|TOO_FREQUENT/i.test(msg)) {
+      // 冷却 10 分钟，避免每个 render 都去撞限流
+      try { localStorage.setItem(KPI_COOL_KEY, String(Date.now() + 10 * 60 * 1000)); } catch (x) { /* ignore */ }
+    }
+    // v3.58.22：限流时优先退回本机缓存（哪怕是旧的），别让整块变成「读取失败」
+    const old = loadKpiCache(date);
+    if (old) {
+      state.kpi = { date, list: old.list, nonSched: old.nonSched, err: "", cachedAt: old.ts, warn: msg };
+    } else {
+      state.kpi = { date, list: [], nonSched: [], err: msg };
+    }
     state.kpiAt = Date.now();
   } finally {
     // 只有「当前这次」请求能清加载标记，避免旧请求把新请求的状态清掉
@@ -944,15 +1237,22 @@ function renderKpiAbnormal() {
   const paint = (id, n, tipZero, tipSome) => {
     const el = $(id);
     if (!el) return;
+    if (k.pending) {
+      el.classList.remove("is-err");
+      el.textContent = "—";
+      el.title = "T0 的 KPI 骑手日明细次日生成；达标异常 / 非排班达标从 T-1 开始提供";
+      return;
+    }
     if (k.err) {
       el.textContent = "读取失败";
       el.classList.add("is-err");
-      el.title = k.err;
+      el.title = k.err + "（点击重试）";
       return;
     }
     el.classList.remove("is-err");
     el.textContent = n;
-    el.title = n ? tipSome : tipZero;
+    const cached = k.cachedAt ? `；数据来自 ${hhmm(new Date(k.cachedAt))} 缓存` : "";
+    el.title = (n ? tipSome : tipZero) + cached + (k.warn ? `；接口提示：${k.warn}` : "");
   };
   paint("kpi-abn", (k.list || []).length, "没有达标异常骑手", "点击查看达标异常骑手明细");
   paint("kpi-nonsched", (k.nonSched || []).length, "没有非排班达标骑手", "点击查看非排班达标骑手明细");
@@ -969,7 +1269,11 @@ function openKpiModal(area, kind) {
     : src.slice();
   if (!list.length) return;
   const areaLabel = area && area !== "*" ? shortArea(area) + " · " : "";
-  if (isNon) {
+  if (k.qc) {
+    $("kpi-title").textContent = `橙色风暴 · ${areaLabel}${list.length} 人`;
+    $("kpi-sub").textContent = `${k.date} · 当日风控抽检「不通过」的骑手（按抽检日期匹配）`;
+    $("kpi-tip").innerHTML = "来源：服务奖惩 → <b>橙色风暴</b>（风控抽检）。判定：抽检日期 = 所选日期，且抽检状态 = <b>不通过</b>；同一骑手多条只取最近一次。";
+  } else if (isNon) {
     $("kpi-title").textContent = `非排班达标 · ${areaLabel}${list.length} 人`;
     $("kpi-sub").textContent = `${k.date} · KPI 骑手日明细「是否排班 = 否」但「骑手达标标准」为 1~5 档`;
     $("kpi-tip").innerHTML = "判定：骑手日明细 <b>是否排班 = 否</b> 且 <b>骑手达标标准 ∈ 1~5</b>。" +
@@ -990,7 +1294,7 @@ function openKpiModal(area, kind) {
       `<td>${esc(x.name || "—")}<em>${esc(x.rid)}</em></td>` +
       `<td>${esc(x.area || x.agency || "—")}</td>` +
       `<td class="${x.sched === "否" ? "kpi-gear-bad" : ""}">${esc(x.sched || "—")}</td>` +
-      `<td class="${x.standard ? "" : "kpi-gear-bad"}">${esc(x.standard || "—")}</td>` +
+      `<td class="${x.qc || !x.standard ? "kpi-gear-bad" : ""}">${esc(x.qc ? x.qcText : (x.standard || "—"))}</td>` +
       `<td>${esc(kpiDurText(x.online))}</td>` +
       `<td>${int(x.orders)}</td>` +
       `<td>${int(x.delivered)}</td>` +

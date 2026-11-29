@@ -846,8 +846,15 @@ async function loadBadOrders(month, onStep) {
       setProgress(84, `坏单：违规运单号回查完成（${tids.length} 单）`);
     }
     // v3.58.11：违规明细有延迟，近 7 天用考核明细 4 类筛选兜底
+    // v3.58.27：与运力模块共用限流，30 分钟内最多跑一次
     try {
-      await loadKpiRecentBad(b, seen);
+      let allowed = false;
+      try {
+        const at = Number(localStorage.getItem("wb_kpi_recent_at") || 0);
+        allowed = Date.now() - at > 30 * 60 * 1000;
+        if (allowed) localStorage.setItem("wb_kpi_recent_at", String(Date.now()));
+      } catch (e) { allowed = true; }
+      if (allowed) await loadKpiRecentBad(b, seen);
     } catch (e) {
       console.warn("[viol] 近 7 天兜底失败:", e && e.message);
     }

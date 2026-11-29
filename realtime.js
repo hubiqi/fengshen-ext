@@ -828,7 +828,7 @@ function setAuto(on) {
 function saveSites() {
   try {
     localStorage.setItem(LS_SITES, JSON.stringify({ ids: state.siteIds, all: state.siteAll }));
-    localStorage.setItem(LS_SLOT, String(state.slotMode));
+    // v3.58.23：时段固定用「自动」，不再记忆上次的手动选择
   } catch (e) { /* ignore */ }
 }
 function loadOpts() {
@@ -843,10 +843,9 @@ function loadOpts() {
       state.siteAll = !!o.all;
     }
   } catch (e) { /* ignore */ }
-  try {
-    const s = localStorage.getItem(LS_SLOT);
-    if (s) state.slotMode = s === "auto" ? "auto" : String(s);
-  } catch (e) { /* ignore */ }
+  // v3.58.23：每次打开都强制「自动」，跟随当前时间切时段
+  try { localStorage.removeItem(LS_SLOT); } catch (e) { /* ignore */ }
+  state.slotMode = "auto";
   loadProject();
 }
 /** 读回上次的项目名，并把「商名称-项目名」写进输入框的悬浮提示。 */
