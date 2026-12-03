@@ -157,7 +157,9 @@ const state = {
   deductInput: "",
   deductRows: [],             // 预览 / 执行结果行
   deductSubmitting: false,
-  deductCaps: {}              // { item: 单项封顶元, total: 合计封顶元 }，本机记忆
+  deductCaps: {},             // { item: 单项封顶元, total: 合计封顶元 }，本机记忆
+  deductMonth: localStorage.getItem("wb_rent_deduct_month_v1") || curMonth(),  // 折算月份
+  batchMonth: curMonth(),    // 批量登记的目标月份：默认本月
 };
 
 function extMsg(msg) {
@@ -332,6 +334,7 @@ async function loadRentsInto() {
   state.rentsAt = new Date();
   state.rentsLoading = false;
   renderBind();
+  try { syncOneStart(false); syncBatchStart(); } catch (e) { /* ignore */ }
   return state.rents;
 }
 /** 提交成功后本地立即并入，保证同一批导入里后面的行也能看到刚提交的单。 */
@@ -612,6 +615,90 @@ function renderTypes() {
       ? String(state.bindType) : "all";
   }
 }
+/** 某骑手 + 类型的最早可登记日：与「本月可绑定日期」同一套判定——
+ *  T-6 起、不早于入职日、不超过离职日、跳过已被同类型租用单占用的日期。 */
+function earliestStartFor(knightId, typeId) {
+  const rec = (state.roster || []).find((x) => Number(x.id) === Number(knightId));
+  const busy = busyMapFor(knightId, typeId);
+  let d = earliestBindDate();
+  if (rec && rec.entry && rec.entry > d) d = rec.entry;
+  for (let i = 0; i < 400; i++, d = shiftDate(d, 1)) {
+    if (rec && rec.leave && d > rec.leave) return "";
+    if (!busy[d]) return d;
+  }
+  return "";
+}
+/** YYYY-MM 加减月份。 */
+function shiftMonthStr(month, delta) {
+  const [y, m] = String(month || curMonth()).split("-").map(Number);
+  const d = new Date(y, m - 1 + (delta || 0), 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** 月份的第一天 / 最后一天（YYYY-MM-DD）。 */
+function monthRange(month) {
+  const days = monthDays(month || curMonth());
+  return { first: days[0], last: days[days.length - 1] };
+}
+/** 指定月份内，该骑手/类型最早可绑定的一天（T-6 与入职日之后、跳过占用日）。
+ *  整月都被占满时返回该月之后的第一个空闲日。 */
+function firstBindableIn(month, knightId, typeId) {
+  const rec = (state.roster || []).find((x) => Number(x.id) === Number(knightId));
+  const busy = busyMapFor(knightId, typeId);
+  const { first } = monthRange(month);
+  const min = earliestBindDate();
+  let d = first > min ? first : min;
+  if (rec && rec.entry && rec.entry > d) d = rec.entry;
+  for (let i = 0; i < 400; i++, d = shiftDate(d, 1)) {
+    if (rec && rec.leave && d > rec.leave) return "";
+    if (!busy[d]) return d;
+  }
+  return "";
+}
+
+/** 单条登记：开始日期自动取该骑手/类型的最早可登记日。 */
+function syncOneStart(force) {
+  const el = $("one-start");
+  if (!el) return;
+  const min = earliestBindDate();
+  el.min = min;
+  const kid = num(($("one-knight") || {}).value);
+  const tid = num(($("one-type") || {}).value);
+  const earliest = kid && tid ? earliestStartFor(kid, tid) : min;
+  if (force || !el.value || el.value < earliest) el.value = earliest;
+  const end = $("one-end");
+  if (end) {
+    end.min = el.value;
+    if (!end.value || end.value < el.value) end.value = shiftDate(el.value, 30);
+  }
+}
+/** 批量登记：开始日期取所选骑手里最晚的「该月最早可绑定日」，结束日期默认到月末。 */
+function syncBatchStart(force) {
+  const el = $("batch-start");
+  if (!el) return;
+  const month = state.batchMonth || curMonth();
+  const { first, last } = monthRange(month);
+  const minAll = earliestBindDate();
+  const floor = first > minAll ? first : minAll;
+  const tid = num(($("batch-type") || {}).value);
+  let earliest = "";
+  for (const id of state.selected) {
+    if (!tid) break;
+    const d = firstBindableIn(month, id, tid);
+    if (d && (!earliest || d > earliest)) earliest = d;
+  }
+  if (!earliest) earliest = floor;
+  el.min = earliest;
+  if (force || !el.value || el.value < earliest || (el.value > last && first > minAll && el.value.slice(0, 7) < month)) {
+    el.value = earliest;
+  }
+  const end = $("batch-end");
+  if (end) {
+    end.min = el.value;
+    if (force || !end.value || end.value < el.value) end.value = last >= el.value ? last : shiftDate(el.value, 30);
+  }
+}
+
 function knightLabel(k) {
   const base = k.name + (k.mobile ? " · " + k.mobile : "") + "（" + k.id + "）";
   return state.siteIds.length > 1 && k.teamName ? base + " · " + k.teamName : base;
@@ -626,6 +713,7 @@ function renderKnightSelect() {
   sel.innerHTML = `<option value="">请选择骑手（${list.length} 人）</option>` +
     list.map((k) => `<option value="${k.id}">${esc(knightLabel(k))}</option>`).join("");
   if (prev && list.some((k) => String(k.id) === String(prev))) sel.value = prev;
+  syncOneStart(false);
 }
 function renderBatchList() {
   const box = $("batch-list");
@@ -652,9 +740,11 @@ function renderBatchList() {
       if (inp.checked) state.selected.add(id); else state.selected.delete(id);
       const lab = inp.closest(".rent-check");
       if (lab) lab.classList.toggle("checked", inp.checked);
+      syncBatchStart();
       updateBatchCount();
     });
   });
+  syncBatchStart();
   updateBatchCount();
 }
 function updateBatchCount() {
@@ -1037,7 +1127,8 @@ const DEDUCT_CAP_TOTAL = 1000;      // 合计封顶（元）：同一骑手各�
 
 /** 今天所在月的实际天数。 */
 function deductMonthDays(today) {
-  return monthDays(String(today || todayStr()).slice(0, 7)).length;
+  const m = String(today || state.deductMonth || todayStr()).slice(0, 7);
+  return monthDays(m).length;
 }
 /** 日扣款 = 月扣款 ÷ 当月天数。 */
 const deductDailyFee = (monthlyFee, daysInMonth) =>
@@ -1049,15 +1140,21 @@ function deductTarget(amount, monthlyFee, daysInMonth) {
   return Math.floor((a * d) / f + 1e-9);
 }
 
-/** 该骑手该类型在 [T-6, 今天] 内，从「最早的未占用日期」开始的第一段连续可绑定日期。
- *  起点取 max(T-6, 入职日)；前置的已绑定 / 离职后日期跳过，一旦开始遇到阻断就截断（一张单必须连续）。 */
-function deductWindow(knightId, typeId, today, roster, rents) {
+/** 该骑手该类型在「所选月份 ∩ [T-6, 今天]」内，从最早未占用日期开始的第一段连续可绑定日期。
+ *  起点取 max(月初, T-6, 入职日)，终点取 min(月末, 今天) —— 选 11 月时绝不能给出 12-01 的日期。
+ *  前置的已绑定 / 离职后日期跳过，一旦开始遇到阻断就截断（一张单必须连续）。 */
+function deductWindow(knightId, typeId, today, roster, rents, month) {
   const t0 = today || todayStr();
   const first = earliestBindDate(t0);
+  const m = String(month || state.deductMonth || t0).slice(0, 7);
+  const mdays = monthDays(m);
+  const mStart = mdays[0], mEnd = mdays[mdays.length - 1];
+  const from0 = first > mStart ? first : mStart;   // 窗口起点：T-6 与月初取更晚的
+  const to = t0 < mEnd ? t0 : mEnd;                // 窗口终点：今天与月末取更早的
   const rec = (roster || []).find((x) => Number(x.id) === Number(knightId));
   const entry = rec && rec.entry ? rec.entry : "";
   const leave = rec && rec.leave ? rec.leave : "";
-  let from = first;
+  let from = from0;
   if (entry && entry > from) from = entry;
 
   const busy = Object.create(null);
@@ -1069,18 +1166,19 @@ function deductWindow(knightId, typeId, today, roster, rents) {
   }
   const dayOk = (d) => !(entry && d < entry) && !(leave && d > leave) && !busy[d];
   let start = "", end = "", maxDays = 0;
-  for (let d = from, i = 0; i < 400 && d <= t0; i++, d = shiftDate(d, 1)) {
+  for (let d = from, i = 0; i < 400 && d <= to; i++, d = shiftDate(d, 1)) {
     if (!dayOk(d)) { if (start) break; else continue; }
     if (!start) start = d;
     end = d; maxDays++;
   }
   let reason = "";
   if (maxDays < 1) {
-    reason = from > t0
-      ? `最早可登记日 ${from} 晚于今天`
-      : `${first} ~ ${t0} 没有可绑定的连续日期（入职前 / 离职后 / 已绑定）`;
+    if (mStart > t0) reason = `所选 ${m} 还没开始（今天 ${t0}），无法登记`;
+    else if (mEnd < first) reason = `所选 ${m} 已超出可登记窗口（最早只能登记 ${first}）`;
+    else if (from > to) reason = `所选 ${m} 内没有可登记日期（最早可登记 ${from}，窗口截止 ${to}）`;
+    else reason = `${from} ~ ${to} 没有可绑定的连续日期（入职前 / 离职后 / 已被租用单占满）；本月剩余可登记日已占满时请改选其它月份`;
   }
-  return { start, end, maxDays, first, entry, leave, reason };
+  return { start, end, maxDays, first: from0, entry, leave, reason, month: m, from: from0, to };
 }
 
 /** 最优匹配：天数由高到低、数量由低到高，返回第一个误差 ≤ 1 的组合。
@@ -1147,7 +1245,7 @@ function todayDeductFee(knightId, history) {
 
 /** 单行计划。ctx = { typeId, typeName, monthlyFee, capItem, capTotal, today, roster, rents, knights, typeIds, feeOfType }，只读不写 state。 */
 function planDeductRow(input, ctx) {
-  const daysInMonth = deductMonthDays(ctx.today);
+  const daysInMonth = deductMonthDays(ctx.month || ctx.today);
   const dailyFee = deductDailyFee(ctx.monthlyFee, daysInMonth);
   const target = deductTarget(input.amount, ctx.monthlyFee, daysInMonth);
   const row = {
@@ -1178,7 +1276,7 @@ function planDeductRow(input, ctx) {
   if (!(row.monthlyFee > 0)) { row.err = "月扣款需大于 0"; return row; }
 
   // 本月已绑 = 该骑手本类型（以及住宿+租车合计）在服务端已有单里的天数 × 各自日单价
-  const month = String(ctx.today || todayStr()).slice(0, 7);
+  const month = String(ctx.month || state.deductMonth || ctx.today || todayStr()).slice(0, 7);
   const feeOfType = ctx.feeOfType || (() => dailyFee);
   const mine = boundFeeByType(row.knightId, row.typeId, month, ctx.rents, feeOfType);
   row.boundDays = mine.days;
@@ -1219,8 +1317,9 @@ function planDeductRow(input, ctx) {
     return row;
   }
 
-  const win = deductWindow(row.knightId, row.typeId, ctx.today, ctx.roster, ctx.rents);
+  const win = deductWindow(row.knightId, row.typeId, ctx.today, ctx.roster, ctx.rents, month);
   row.earliest = win.start || win.first;
+  row.winFrom = win.from; row.winTo = win.to;   // 方便核对「窗口是否落在所选月份内」
   if (win.maxDays < 1) { row.err = win.reason || "没有可补登记的日期"; return row; }
   const plan = planDeduction(target, win.maxDays, DEDUCT_QTY_MAX, mt);
   if (!plan) {
@@ -1230,6 +1329,12 @@ function planDeductRow(input, ctx) {
   row.days = plan.days; row.qty = plan.qty; row.total = plan.total;
   row.diff = plan.diff; row.absDiff = plan.absDiff;
   row.start = win.start; row.end = shiftDate(win.start, plan.days - 1);
+  // v3.58.46：硬校验 —— 起止日期必须落在所选折算月份内（窗口 / 日期串月直接拦下）
+  if (String(row.start).slice(0, 7) !== month || String(row.end).slice(0, 7) !== month) {
+    row.err = `起止日期 ${row.start} ~ ${row.end} 不在所选月份 ${month} 内` +
+      `（该月可登记窗口 ${win.from || "—"} ~ ${win.to || "—"}）`;
+    return row;
+  }
   row.actualFee = plan.total * dailyFee;
   if (allow !== Infinity && row.actualFee > allow + 1e-6) {
     row.capHit = allowItem <= allowTotal ? "item" : "total";
@@ -1794,12 +1899,14 @@ function loadDeductOpts() {
     if (o.type) state.deductType = String(o.type);
     if (o.input) state.deductInput = String(o.input);
     if (o.caps && typeof o.caps === "object") state.deductCaps = o.caps;
+    if (o.month && /^\d{4}-\d{2}$/.test(String(o.month))) state.deductMonth = String(o.month);
   } catch (e) { /* ignore */ }
 }
 function saveDeductOpts() {
   try {
     localStorage.setItem(LS_DEDUCT, JSON.stringify({
-      fees: state.deductFees, type: state.deductType, input: state.deductInput, caps: state.deductCaps
+      fees: state.deductFees, type: state.deductType, input: state.deductInput, caps: state.deductCaps,
+      month: state.deductMonth
     }));
   } catch (e) { /* ignore */ }
 }
@@ -1835,7 +1942,7 @@ function currentDeductCapTotal() {
 }
 function deductCtx() {
   const typeId = currentDeductType();
-  const dm = deductMonthDays();
+  const dm = deductMonthDays(state.deductMonth);
   /** 某类型的日单价 = 该类型月扣款 ÷ 当月天数（没配过就用默认 1000 元/月）。 */
   const feeOfType = (tid) => {
     if (Number(tid) === Number(typeId)) return deductDailyFee(currentDeductFee(), dm);
@@ -1845,7 +1952,7 @@ function deductCtx() {
   return {
     typeId, typeName: typeName(typeId), monthlyFee: currentDeductFee(),
     capItem: currentDeductCapItem(), capTotal: currentDeductCapTotal(),
-    today: todayStr(), roster: state.roster, rents: state.rents, knights: state.knights,
+    today: todayStr(), month: state.deductMonth, roster: state.roster, rents: state.rents, knights: state.knights,
     history: state.history, feeOfType,
     typeIds: (state.types || []).map((t) => num(t.id)).filter(Boolean),
     siteCount: selectedTeams().length,
@@ -1884,14 +1991,16 @@ async function useAllSitesForDeduct() {
   else showMsg("deduct-msg", `已切到全部站点（骑手 ${state.knights.length} 人），填好「骑士ID 金额」后点「生成预览」`, "info");
 }
 function renderDeduct() {
+  const mo = $("deduct-month");
+  if (mo && mo.value !== state.deductMonth) mo.value = state.deductMonth;
   const info = $("deduct-fee-info");
   if (info) {
-    const dm = deductMonthDays();
+    const dm = deductMonthDays(state.deductMonth);
     const fee = deductDailyFee(currentDeductFee(), dm);
     const capI = currentDeductCapItem(), capT = currentDeductCapTotal();
     const capTxt = `单项封顶 ${capI > 0 ? "¥" + capI : "不限"} / 合计 ${capT > 0 ? "¥" + capT : "不限"}` +
       (capI > 0 ? `（单张单最多 ${capMaxTotal(capI, fee)} 天次）` : "");
-    info.textContent = `按 ${todayStr().slice(0, 7)}（${dm} 天）折算 · 日扣款 ${fee.toFixed(2)} 元/天次 · ${capTxt}`;
+    info.textContent = `按 ${state.deductMonth}（${dm} 天）折算 · 日扣款 ${fee.toFixed(2)} 元/天次 · ${capTxt}`;
   }
   renderDeductScope();
   const t = $("deduct-preview");
@@ -2145,6 +2254,28 @@ function bind() {
     }
   });
   $("one-search").addEventListener("input", renderKnightSelect);
+  const oneKnight = $("one-knight");
+  if (oneKnight) oneKnight.addEventListener("change", () => syncOneStart(false));
+  const oneType = $("one-type");
+  if (oneType) oneType.addEventListener("change", () => syncOneStart(false));
+  const batchType = $("batch-type");
+  if (batchType) batchType.addEventListener("change", () => syncBatchStart(false));
+  const batchMonth = $("batch-month");
+  if (batchMonth) batchMonth.addEventListener("change", () => {
+    state.batchMonth = batchMonth.value || curMonth();
+    syncBatchStart(true);
+  });
+  const batchPrev = $("batch-month-prev");
+  if (batchPrev) batchPrev.addEventListener("click", () => {
+    const prev = shiftMonthStr(state.batchMonth, -1);
+    if (monthRange(prev).last < earliestBindDate()) {
+      showMsg("batch-msg", `不能早于 T-${BIND_BACK_DAYS}（${earliestBindDate()}），再往前就没有可登记日期了`, "info");
+      return;
+    }
+    state.batchMonth = prev;
+    if (batchMonth) batchMonth.value = state.batchMonth;
+    syncBatchStart(true);
+  });
   $("one-submit").addEventListener("click", () => submitOne());
   $("batch-search").addEventListener("input", renderBatchList);
   $("batch-select-all").addEventListener("click", () => {
@@ -2187,6 +2318,15 @@ function bind() {
   $("deduct-input").addEventListener("input", () => {
     state.deductInput = String($("deduct-input").value || "");
     saveDeductOpts();
+  });
+  const dmo = $("deduct-month");
+  if (dmo) dmo.addEventListener("change", () => {
+    state.deductMonth = dmo.value || curMonth();
+    try { localStorage.setItem("wb_rent_deduct_month_v1", state.deductMonth); } catch (e) { /* ignore */ }
+    saveDeductOpts();
+    renderDeduct();
+    const text = String(($("deduct-input") && $("deduct-input").value) || "").trim();
+    if (text) generateDeduct();
   });
   $("deduct-generate").addEventListener("click", () => generateDeduct());
   $("deduct-run").addEventListener("click", () => runDeduct());
@@ -2397,11 +2537,14 @@ window.__RENT__ = {
   bind();
   loadSiteIds();                 // 上次选的站点范围（旧版本只存了单个站点也能读回来）
   const today = todayStr();
-  for (const [id, val] of [["one-start", today], ["one-end", shiftDate(today, 30)],
-    ["batch-start", today], ["batch-end", shiftDate(today, 30)]]) {
+  const bmo = $("batch-month");
+  if (bmo) bmo.value = state.batchMonth;
+  const firstStart = earliestBindDate();
+  for (const [id, val] of [["one-start", firstStart], ["one-end", shiftDate(firstStart, 30)]]) {
     const el = $(id);
     if (el) el.value = val;
   }
+  try { syncBatchStart(true); } catch (e) { /* ignore */ }
   try {
     const raw = JSON.parse(localStorage.getItem(LS_HISTORY) || "[]");
     if (Array.isArray(raw)) state.history = raw.slice(0, HISTORY_MAX);

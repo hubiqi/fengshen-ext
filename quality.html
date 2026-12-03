@@ -37,7 +37,9 @@
     <div class="ql-views" role="group" aria-label="视图切换">
       <button class="ql-view active" id="view-shift" data-view="shift" title="每个日期 × 每个班次：绿 = 有排班且全部达标，红 = 有排班且有未达标，点击看骑手明细">炸班次</button>
       <button class="ql-view" id="view-bad" data-view="bad" title="每个日期 × 坏单类型：绿 = 无坏单，红 = 有坏单（显示单数），点击看订单明细">坏单</button>
+      <button class="ql-view" id="view-viol" data-view="viol" title="申诉明细（违规处罚）里的违规单：按日期 × 违规分类统计，点击看违规单明细，可导出 CSV">违规单</button>
     </div>
+    <button id="btn-ql-export" class="ghost" title="导出当前日期范围内的违规单明细 CSV（违规单号 / 运单号 / 骑手 / 站点 / 违规类型 / 申诉状态）" hidden>导出 CSV</button>
     <button id="btn-refresh" class="primary" title="重新拉取本月出勤明细与坏单明细">立即刷新</button>
   </div>
 </div>
@@ -77,6 +79,17 @@
       <button id="ql-order-close" class="ghost" title="关闭（Esc）">×</button>
     </div>
     <div class="ql-order-body" id="ql-order-body"></div>
+  </div>
+</div>
+
+<!-- v3.58.50：违规单的申诉详情（申诉进度 / 原因 / 说明 / 图片） -->
+<div class="ql-order-mask" id="ql-appeal-mask" hidden>
+  <div class="ql-order ql-appeal" role="dialog" aria-modal="true" aria-label="申诉详情">
+    <div class="ql-order-head">
+      <strong id="ql-appeal-title">申诉详情</strong>
+      <button id="ql-appeal-close" class="ghost" title="关闭（Esc）">×</button>
+    </div>
+    <div class="ql-order-body" id="ql-appeal-body"></div>
   </div>
 </div>
 

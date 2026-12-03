@@ -16,10 +16,11 @@
  *   4) 出勤统计 → 导出明细数据（骑手 × 日期 × 时段），单次最多 7 天、按 7 天分段拉整月
  *      POST xtop.fs.special.examine.exportStatisticsDetail/1.0 → OSS xlsx
  *      → 「本月班次异常数（除全天）」= 是否达成 = 未达成 且 时段 ≠ 全天 的行数
+ *      → 「本月跑单天数」= 「全天」行完单量 > 0 的天数（v3.58.45）
  *      → 「首跑时间」= 本月入职骑手，入职日期起第一次「全天」行完单量 > 0 的日期
  *   5) KPI管理 → 考核数据明细 · UB考核运单明细（targetId=56740 / kpi/detail）
  *      POST xtop.performance.fs.opp.perfDetail.queryDetailList/1.0，tabCode=TRACK_UB
- *      v3.57.17：本月违规处罚 → 剔除申诉成功 / 超时 → 运单号批量回查考核运单明细，
+ *      v3.57.17：本月违规处罚（跳过超时）→ 运单号批量回查考核运单明细（v3.58.44 起不再整单剔除申诉成功），
  *      读 6 个「是否XX单」列，按复合键计数
  *      → 物流责 / 投诉 / 差评 / 提前点 / 索赔（排除提前点索赔）/ 高笔单未完成单
  *   v3.51.0：坏单链路与质量运营完全对齐 —— 违规 / 申诉明细只做回查匹配、
@@ -57,9 +58,33 @@ const API_VIOLATION = XT + "xtop.lpd.quality.control.violation.violationOrderAeo
 const VIOL_SEG_DAYS = 2;          // 违规处罚接口硬限制：单次查询 ≤ 2 天
 const VIOL_BATCH = 300;           // 整包回查失败时的兜底分批大小（实测一次 300+ 运单号可行）
 const KPI_TID_MAX_PAGES = 50;     // v3.58.9：整包回查最多 50 页（pageSize=100，即 5000 单）
+const KPI_TID_LOOKBACK_DAYS = 75; // v3.58.42：按运单号回查的日期窗口向前回看天数
+const KPI_TID_CHUNK = 300;        // v3.58.44：一次请求最多带 300 个运单号
 const VIOL_MAX_PAGES = 6;         // 每个 2 天段最多翻 6 页（pageSize=500，异常情况防全量翻页）
 const API_TEAMS = XT + "xtop.lpd.intelligentConfig.getTeamsAll/1.0";
-const SHARE_LS = "wb_wf_raw_v6_";      // v3.57.18：质量运营复用运力模块整月原始明细（v6 起高笔单与物流责双标签并存）
+// v3.58.51：骑手离职申请（骑手管理 → 离职申请），取「期望离职时间」做预离职提示
+const API_RESIGN_LIST = XT + "xtop.lpd.rights.knightSepAgrmtFsWeb.listPage/1.0";
+const SHARE_LS = "wb_wf_raw_v8_";      // v3.58.43：质量运营复用运力模块整月原始明细（v8 起 recs 用紧凑数组，避免超 localStorage 配额）
+/** v3.58.43：整月出勤 3.7 万行，对象 JSON 5.3MB 超过 localStorage 配额（写入静默失败）；
+ *  改「字段定序数组」后约 2.9MB。字段顺序必须与 quality.js 的 SHARE_REC_KEYS 一致。 */
+const SHARE_REC_KEYS = ["rid", "name", "teamId", "siteName", "day", "per", "ok", "orders", "online"];
+function packShareRecs(recs) {
+  return (recs || []).map((r) => Array.isArray(r) ? r
+    : SHARE_REC_KEYS.map((k) => (r[k] === undefined ? null : r[k])));
+}
+
+/** v3.58.43：清掉旧版本遗留的整月缓存（wb_wf_raw_v1_/v2_ …），避免撑满 localStorage 让新缓存写不进去。 */
+function purgeStaleShared() {
+  try {
+    const del = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (/^wb_wf_raw_v\d+_/.test(k) && !k.startsWith(SHARE_LS)) del.push(k);
+    }
+    for (const k of del) localStorage.removeItem(k);
+    return del.length;
+  } catch (e) { return 0; }
+}
 const SCALE_LS = "wb_wf_scale_v1";        // v3.31.0：手填的规模目标 / 招募目标 / 招聘缺口 / 渠道名称
 const SCALE_HEAD_LS = "wb_wf_scale_head_v1"; // v3.57.12：可编辑的「规模目标 Wxx」标题（按周次记忆）
 const SCALE_LS_DAYS = "wb_wf_scale_days_v1"; // v3.34.0 两个可调统计天数；v3.35.0 增加首跑对比天数
@@ -186,8 +211,10 @@ const COLS = [
   { h: "是否在职", k: "onJobHtml", cls: "", csv: "onJob" },
   { h: "入职时间", k: "entry", cls: "c-ts", csv: "entry" },
   { h: "离职时间", k: "leave", cls: "c-ts", csv: "leave" },
+  { h: "预离职时间", k: "resignText", cls: "c-ts c-run", csv: "resign" },
   { h: "是否三方人资", k: "thirdHtml", cls: "", csv: "thirdYesRaw" },
   { h: "本月班次异常数（除全天）", k: "badText", cls: "num c-bad", csv: "bad" },
+  { h: "本月跑单天数", k: "runDaysText", cls: "num c-run", csv: "runDays" },
   { h: "首跑时间", k: "firstRunText", cls: "c-ts c-run", csv: "firstRun" },
   { h: "物流责", k: "lgtText", cls: "num c-flag", csv: "lgt" },
   { h: "投诉", k: "complainText", cls: "num c-flag", csv: "complain" },
@@ -200,7 +227,7 @@ const PAGE_COLS = COLS.filter((c) => c.page !== false);
 
 // v3.18.0：排序用「原始数值」而不是带 ¥ / 千分位的显示串；这些 csv 字段都是数值型。
 const NUM_CSV = new Set(["inOrders", "outOrders", "takeSep", "giveSep", "total",
-  "prepay", "bind", "bad", "lgt", "complain", "negative", "early", "claim", "high"]);
+  "prepay", "bind", "bad", "runDays", "lgt", "complain", "negative", "early", "claim", "high"]);
 const COLLATOR = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
 const LS_FROZEN = "wb_wf_frozen";
 const DEFAULT_FROZEN = ["teamId", "team"];   // 默认冻结最左两列，可在面板里任意改
@@ -245,6 +272,8 @@ const state = {
   },
   // 主表先出图，这两组明细异步补：失败只让对应列显示「—」，不阻断出表
   // 三组明细统一以「骑手id \u0001 站点id」为键（站点id 缺失时用 "*" 通配）
+  resignMap: new Map(),     // v3.58.51：骑手id -> 离职申请（期望离职时间 / 协议离职时间 / 申请状态）
+  resignReady: false, resignErr: "",
   attBad: new Map(),        // 复合键 -> 本月除「全天」外「未达成」班次数
   attRun: new Map(),        // 复合键 -> Set(全天行完单量 > 0 的日期)
   kpi: new Map(),           // 复合键 -> { lgt, complain, negative, early, claim }
@@ -342,6 +371,23 @@ function monthBounds(month) {
   };
 }
 const padDay = (d) => String(d).padStart(2, "0");
+// v3.58.43：本文件在违规处罚 / 考核明细的分段限速里用到 sleep，却一直没定义 ——
+// 一调用就抛 ReferenceError，被上层 catch 吞掉，导致坏单链路整月取不到数。
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** v3.58.44：带「请求太频繁」退避重试的请求（与质量运营同款），KPI / 违规接口对连发敏感。 */
+async function requestRL(url, method, payload, tries = 3) {
+  for (let i = 0; ; i++) {
+    try { return await request(url, method, payload); }
+    catch (e) {
+      const msg = String((e && e.message) || e);
+      if (i < tries - 1 && /频繁|FREQUEN/i.test(msg)) {
+        await sleep(1500 * (i + 1) + Math.round(Math.random() * 400));
+        continue;
+      }
+      throw e;
+    }
+  }
+}
 function monthSegments(month) {
   const b = monthBounds(month);
   const out = [];
@@ -568,6 +614,24 @@ function keepKpiTagged(seen) {
   }
   return dropped;
 }
+/** v3.58.41：跨月坏单 —— 运单上月完成、违规本月才判定（差评/投诉/索赔终态晚于完单日）。
+ *  按违规日期计入本月，原完单日保留在 orderDay。 */
+function reattributeCrossMonth(orders, b) {
+  const firstStr = `${b.y}-${padDay(b.m)}-01`;
+  const lastStr = `${b.y}-${padDay(b.m)}-${padDay(b.lastDay)}`;
+  const inMonth = (d) => d && d >= firstStr && d <= lastStr;
+  let moved = 0;
+  for (const o of orders) {
+    const v = state.violMap && state.violMap.get(o.tid);
+    const vd = v && v.day;
+    if (!vd || inMonth(o.day) || !inMonth(vd)) continue;
+    o.orderDay = o.orderDay || o.day;
+    o.day = vd;
+    o.crossMonth = true;
+    moved++;
+  }
+  return moved;
+}
 /** v3.51.0：与质量运营 settledRecs 同口径 —— 共享缓存只写 T+1 结算的历史出勤行。
  *  当天 T0 未结算，若写进缓存会被质量运营按「全天」自定义标准误判成大片炸班。
  *  运力模块自身的主表 / 规模汇总不受影响（那里用独立的实时快照）。 */
@@ -607,7 +671,9 @@ function parseKpiRows(j, seen) {
       negative: val(iF[2]) === "是" ? 1 : 0,
       early,
       // 索赔单全量，但排除提前点索赔（已计入提前点，不重复计）
-      claim: val(iF[4]) === "是" && !early ? 1 : 0,
+      // v3.58.44：索赔按「是否索赔单」原值统计，不再扣掉提前点索赔 ——
+      // 与 KPI 明细列口径一致（用户核对：11 月索赔 79 = 62 + 17 单同时命中提前点）。
+      claim: val(iF[4]) === "是" ? 1 : 0,
       high
     };
     const prev = tid && seen.get(tid);
@@ -675,8 +741,8 @@ async function loadViolationTrackingIds(b) {
         state.violTotal += 1;
         const v = violationMeta(x);
         if (!v) continue;
-        if (v.appeal === 30) { state.violAppealPass += 1; state.violExcluded.add(v.tid); continue; }   // 申诉成功
-        if (v.category === "OVERTIME") { state.violOvertime += 1; state.violExcluded.add(v.tid); continue; } // 超时
+        if (v.appeal === 30) state.violAppealPass += 1;   // v3.58.44：只计数，不再整单剔除（KPI 列已反映申诉结果）
+        if (v.category === "OVERTIME") { state.violOvertime += 1; continue; }   // 超时类不会产生坏单标签，跳过即可
         tids.add(v.tid);
         if (v.category === "CLAIM") claimTids.add(v.tid);
         const prev = state.violMap.get(v.tid);
@@ -760,16 +826,20 @@ async function kpiQueryAllTids(tids, run) {
   return "";
 }
 
-/** v3.58.9：所有运单号一次性回查，结果分页合并进 seen。 */
-async function kpiQueryTrackingIds(tids, seen, maxPages) {
+/** v3.58.9：所有运单号一次性回查，结果分页合并进 seen。
+ *  v3.58.42：必须带 ds —— 不带 ds 时接口默认只查「今天」，历史运单全部返回 0 行。 */
+async function kpiQueryTrackingIds(tids, seen, maxPages, ds) {
+  const base = { trackingId: tids.join(",") };
+  if (ds) base.ds = ds;
   for (let page = 1; page <= maxPages; page++) {
-    const j = await request(API_KPI_DETAIL, "POST", {
+    // v3.58.44：改用带退避重试的 requestRL（重试 5 次），限流时不再整批丢单
+    const j = await requestRL(API_KPI_DETAIL, "POST", {
       params: { request: {
-        queryParam: { trackingId: tids.join(",") },
+        queryParam: base,
         planType: "UPLUS_AGENCY", tabCode: "TRACK_UB",
         pageIndex: page, pageSize: KPI_PAGE_SIZE
       } }
-    });
+    }, 5);
     const d = (j && j.result && j.result.data) || {};
     const list = Array.isArray(d.data) ? d.data : [];
     parseKpiRows(j, seen);
@@ -787,9 +857,16 @@ async function loadKpiFlags(month) {
   try {
     const tids = await loadViolationTrackingIds(b);
     if (tids.length) {
-      // 全部运单号一次请求；失败（参数过长 / 限流）自动对半拆分重试
-      const err = await kpiQueryAllTids(tids, (batch) =>
-        kpiQueryTrackingIds(batch, seen, KPI_TID_MAX_PAGES));
+      // v3.58.42：回查窗口向前回看，覆盖「上月完单、本月才判违规」的坏单
+      const lookDs = [b.start - KPI_TID_LOOKBACK_DAYS * 86400000, b.end];
+      // v3.58.44：按 300 个运单号一组回查，避免一次拼接上百个 id 触发限流 / 静默截断
+      let err = "";
+      for (let i = 0; i < tids.length; i += KPI_TID_CHUNK) {
+        const part = await kpiQueryAllTids(tids.slice(i, i + KPI_TID_CHUNK), (batch) =>
+          kpiQueryTrackingIds(batch, seen, KPI_TID_MAX_PAGES, lookDs));
+        err = err || part;
+        await sleep(500);
+      }
       if (err) {
         state.errors = state.errors || {};
         state.errors.viol = ((state.errors.viol ? state.errors.viol + "；" : "") +
@@ -821,15 +898,15 @@ async function loadKpiFlags(month) {
         `近 ${KPI_RECENT_DAYS} 天兜底失败：${String((e && e.message) || e)}`).slice(0, 240);
     }
   }
-  // 违规明细里明确「申诉成功 / 超时」的单，兜底扫描到的也要剔除
-  if (state.violExcluded && state.violExcluded.size) {
-    for (const tid of state.violExcluded) seen.delete(tid);
-  }
+  // v3.58.44：不再按「申诉成功 / 超时」整单剔除，理由同质量运营 ——
+  // 考核明细的标签列已是申诉后终态，整单删除会连带删掉同单其它成立的标签。
   // 索赔单同样只认考核运单明细的确认结果
   state.claimConfirmed = [...seen.values()].filter((o) => o.claim).length;
   // v3.49.0：坏单标签与数量一律以考核运单明细 4 列为准 —— 申诉 / 违规明细只提供
   // 运单号做回查匹配，违规分类不再产生标签；4 列全「否」的回查命中行直接剔除。
   applyViolationMeta(seen);
+  // v3.58.41：跨月坏单 —— 运单上月完成、本月才判定违规，按违规日期计入本月
+  reattributeCrossMonth([...seen.values()], b);
   keepKpiTagged(seen);
   // v3.46.0：把带日期 / 运单号 / 骑手 / 站点的原始坏单留给质量运营复用
   state.rawOrders = [...seen.values()]
@@ -837,7 +914,8 @@ async function loadKpiFlags(month) {
     .map((v) => ({ tid: v.tid, day: v.day, rid: v.rid, rname: v.rname || "",
       teamId: normId(v.teamId || ""), siteName: v.siteName || "",
       lgt: v.lgt, complain: v.complain, negative: v.negative, early: v.early,
-      claim: v.claim || 0, high: v.high || 0, reason: v.reason || "" }));
+      claim: v.claim || 0, high: v.high || 0, reason: v.reason || "",
+      orderDay: v.orderDay || "", crossMonth: v.crossMonth || 0 }));
   const out = new Map();
   for (const v of seen.values()) {
     if (!v.rid) continue;
@@ -912,6 +990,7 @@ function buildRows(bills, staff, clues) {
       takeSep: sep.take, giveSep: sep.give,
       total: num(b.income), prepay: num(b.prepaymentBonus), bind,
       onJob, entry: shortTime(st && st.entryTime), leave: shortTime(st && st.leaveTime),
+      resign: "", resignText: "—", resignState: "",
       thirdYes: !!hh, thirdName: hh || "",
       // 展示用
       inOrdersText: int(b.scheduleOrderCount), outOrdersText: int(b.noScheduleOrderCount),
@@ -924,7 +1003,7 @@ function buildRows(bills, staff, clues) {
         : '<i class="mk na">否</i>',
       bindTip, staffFound: !!st,
       thirdYesRaw: hh ? "是" : "否",
-      bad: 0, firstRun: "", lgt: 0, complain: 0, negative: 0, early: 0, claim: 0, high: 0
+      bad: 0, runDays: 0, firstRun: "", lgt: 0, complain: 0, negative: 0, early: 0, claim: 0, high: 0
     };
   });
 }
@@ -940,10 +1019,21 @@ function attachDetail(rows) {
     // 首跑时间只给本月入职骑手：入职日期起第一个「全天」完单 > 0 的日期
     const isNew = /^\d{4}-\d{2}-\d{2}/.test(r.entry) && r.entry.slice(0, 7) === state.month;
     const days = pairGet(state.attRun, rid, tid);
+    // v3.58.45：本月跑单天数 = 本月出勤明细里「全天」完单量 > 0 的天数（按骑手id＋站点id 归集）
+    r.runDays = days ? days.size : 0;
+    r.runDaysText = state.pendingAtt ? "…" : (state.attReady ? int(r.runDays) : "—");
     const first = isNew && days
       ? ([...days].filter((d) => d >= r.entry.slice(0, 10)).sort()[0] || "") : "";
     r.firstRun = first;
     r.firstRunText = state.pendingAtt ? "…" : (isNew ? (first || "—") : "—");
+    // v3.58.52：预离职时间 = 期望离职时间，且必须晚于昨天（历史 / 已撤销的不显示）
+    const rj = state.resignMap.get(rid);
+    r.resign = rj && rj.future ? (rj.expect || "") : "";
+    r.resignText = !state.resignReady && state.loading ? "…" : (r.resign || "—");
+    r.resignState = rj ? (rj.state || "") : "";
+    r.resignTip = rj
+      ? `离职申请：期望 ${rj.expect || "—"}｜协议 ${rj.agreement || "—"}｜状态 ${rj.state || "—"}｜发起 ${rj.init || "—"}`
+      : "";
     const f = pairGet(state.kpi, rid, tid) || {};
     r.lgt = f.lgt || 0; r.complain = f.complain || 0;
     r.negative = f.negative || 0; r.early = f.early || 0;
@@ -3137,6 +3227,69 @@ function scaleAreaOfTeam(tid) {
   const t = (state.scale.teams || []).find((x) => normId(x.id) === id);
   return t ? scaleAreaOfSite(t.name) : "";
 }
+/** v3.58.51：拉「骑手管理 → 离职申请」列表，按骑手 id 记录期望 / 协议离职时间与申请状态。
+ *  数据源与「今日待办 · 离职待审核」同一个接口（knightSepAgrmtFsWeb.listPage）。 */
+function resignDayOf(v) {
+  if (v == null || v === "") return "";
+  const s = String(v);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const d = new Date(n < 1e12 ? n * 1000 : n);
+  if (isNaN(d.getTime())) return "";
+  const p = (x) => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+async function loadResignations(gen) {
+  try {
+    const rows = [];
+    let total = 0;
+    for (let p = 1; p <= 10; p++) {
+      const j = await request(API_RESIGN_LIST, "POST", { params: { request: {
+        pageIndex: p, pageSize: 100, condition: {}
+      } } });
+      const d = (j && j.result && j.result.data) || {};
+      const list = Array.isArray(d.data) ? d.data : [];
+      total = num(d.total);
+      rows.push(...list);
+      if (!list.length || rows.length >= total) break;
+      await sleep(250);
+    }
+    if (gen && gen !== state.gen) return;
+    const map = new Map();
+    // v3.58.52：预离职 = 期望离职时间晚于「昨天」且申请仍有效（已撤回 / 已同意撤销 / 已拒绝不算）
+    const yest = shiftDay(todayYmd(), -1);
+    const effective = (s) => !/已撤回|已同意撤销|已撤销|已拒绝|已驳回/.test(String(s || ""));
+    const score = (x) => (x.future ? 2 : 0) + (x.pending ? 1 : 0);
+    for (const r of rows) {
+      const rid = normId(r.knightId);
+      if (!rid) continue;
+      const stateName = String(r.stateName || "");
+      const rec = {
+        expect: resignDayOf(r.expectSeparationAt),
+        agreement: resignDayOf(r.separationAt),
+        init: resignDayOf(r.initiatingAt),
+        state: stateName || String(r.stateCode || ""),
+        site: String(r.currentDeptName || ""),
+        mobile: String(r.knightMobile || ""),
+        pending: String(r.stateCode || "") === "created" || /待审核/.test(stateName)
+      };
+      rec.future = !!(rec.expect && rec.expect > yest && effective(rec.state));
+      const prev = map.get(rid);
+      if (!prev) { map.set(rid, rec); continue; }
+      // 同一骑手多条申请：优先「未来且有效」，其次待审核，再按发起时间
+      if (score(rec) > score(prev) || (score(rec) === score(prev) && rec.init > prev.init)) map.set(rid, rec);
+    }
+    state.resignMap = map;
+    state.resignReady = true;
+    state.resignErr = "";
+    try { applyData(); } catch (e) { /* 主表还没建好时忽略 */ }
+    const p = $("scale-people");
+    if (p && !p.hidden) renderScalePeople();
+  } catch (e) {
+    state.resignErr = String((e && e.message) || e);
+  }
+}
 /** 骑手 → 日完单（Map<day, orders>），供流失 / 离职的「前 7 天」共用。
  *  数据来自 scaleLostRows()（本月出勤明细 + 规模区间导出），按 attRows/sheets 长度做缓存。 */
 let scaleDayOrdersCache = { key: "", map: null };
@@ -3260,9 +3413,10 @@ function renderScalePeople() {
     col5.textContent = lostKind ? "流失前 7 天完单" : "离职前 7 天完单";
   }
   const hint = $("sp-hint");
-  if (hint) hint.textContent = (kind === "firstRun" || kind === "first7")
+  if (hint) hint.textContent = ((kind === "firstRun" || kind === "first7")
     ? "历史按骑手全局对比（换站点不算首跑），已排除离职状态"
-    : (leaveKind ? "来源：人资综合服务 → 成员管理；右侧为离职日前 7 天逐日完单" : "来源：人资综合服务 → 成员管理（全部状态）");
+    : (leaveKind ? "来源：人资综合服务 → 成员管理；右侧为离职日前 7 天逐日完单" : "来源：人资综合服务 → 成员管理（全部状态）"))
+    + (state.resignReady ? "；预离职时间取离职申请的期望离职时间，只显示晚于昨天的有效申请（悬停看申请状态 / 协议离职时间）" : "；离职申请读取中…");
   const box = $("sp-body");
   if (!box) return;
   box.innerHTML = rows.length ? rows.map((x) => {
@@ -3274,12 +3428,22 @@ function renderScalePeople() {
     const hunterCell = `<td class="sp-company${!hunter ? " is-unknown" : hunter === "自招" ? " is-self" : ""}"` +
       ` title="${hunter ? esc(hunter === "自招" ? "线索结果明细里没有人资商，按自招" : "人资商：" + hunter) : "线索数据未取到"}">` +
       `${esc(hunter || "—")}</td>`;
+    // v3.58.51：预离职时间 = 离职申请里的「期望离职时间」
+    const rj = state.resignMap.get(String(x.rid));
+    const rjTip = rj ? `申请状态：${rj.state || "—"}｜发起：${rj.init || "—"}｜协议离职：${rj.agreement || "—"}｜站点：${rj.site || "—"}｜手机：${rj.mobile || "—"}` : "";
+    // v3.58.52：与主表同口径 —— 只显示晚于昨天的有效预离职；历史申请放进悬停提示
+    const rjCell = !state.resignReady
+      ? '<td class="sp-resign is-unknown">…</td>'
+      : (rj && rj.future)
+        ? `<td class="sp-resign res-hot" title="${esc(rjTip)}">${esc(rj.expect)}` +
+          (rj.state && !rj.pending ? `<em>${esc(rj.state)}</em>` : "") + `</td>`
+        : `<td class="sp-resign${rj ? " is-unknown" : ""}"${rjTip ? ` title="${esc(rjTip)}"` : ""}>—</td>`;
     return `<tr>` +
       `<td class="sfd-name">${esc(x.name || "未命名")}<em>${esc(x.rid)}</em></td>` +
       `<td>${esc(x.rid)}</td><td>${esc(x.area || "未识别站点")}</td>` +
-      hunterCell + `<td>${c4}</td>${c5}</tr>`;
+      hunterCell + rjCell + `<td>${c4}</td>${c5}</tr>`;
   }).join("")
-    : `<tr><td colspan="${seriesKind ? 6 : 5}" class="c-empty">没有匹配的骑手</td></tr>`;
+    : `<tr><td colspan="${seriesKind ? 7 : 6}" class="c-empty">没有匹配的骑手</td></tr>`;
 }
 function openScalePeople(kind, key) {
   const p = $("scale-people");
@@ -3854,11 +4018,15 @@ function renderTable(rows) {
       const title = key === "bindText" ? ` title="${esc(r.bindTip)}"`
         : key === "thirdHtml" && r.thirdName ? ` title="${esc(r.thirdName)}"`
         : key === "badText" ? ' title="按骑手id＋站点id 统计：出勤明细中除全天外「是否达成 = 未达成」的班次数"'
+        : key === "runDaysText" ? ' title="本月跑单天数：出勤明细「全天」行完单量 > 0 的天数（按骑手id＋站点id 统计）"'
+        : key === "resignText" && r.resignTip ? ` title="${esc(r.resignTip)}"` 
         : key === "firstRunText" && r.firstRun ? ` title="入职 ${esc(r.entry)} 起首个全天有单日"` : "";
       const na = !isHtml && (raw === "—" || raw === "" || raw === "…") ? " c-empty" : "";
       const hot = !isHtml && /^(badText|lgtText|complainText|negativeText|earlyText|claimText|highText)$/.test(key)
         && Number(raw) > 0 ? " hot" : "";
-      return `<td class="${(c.cls || "") + na + hot}"${title}>${txt}</td>`;
+      // v3.58.51：待审核的预离职日期用琥珀色标出来
+      const rhot = key === "resignText" && r.resign ? " res-hot" : "";
+      return `<td class="${(c.cls || "") + na + hot + rhot}"${title}>${txt}</td>`;
     }).join("") + "</tr>");
   }
   body.push("</tbody>");
@@ -4181,11 +4349,13 @@ function renderMeta() {
     "账单ID 仅在「导出 CSV」时带出；「是否三方人资」按线索结果明细是否命中带猎头（人资）公司的记录判定；" +
     "人资名单取全部状态（含离职）；绑定扣款 = 住宿费用 + 车辆租金；" +
     "本月班次异常数 = 出勤明细里除「全天」外「是否达成 = 未达成」的班次数；" +
+    "本月跑单天数 = 出勤明细「全天」行完单量 > 0 的天数（同一人多天只算一次）；" +
+    "预离职时间 = 骑手管理 → 离职申请里的「期望离职时间」，只显示晚于昨天且未撤回 / 未撤销的申请（悬停看申请状态 / 协议离职时间）；" +
     "首跑时间只给本月入职骑手，取入职日起首个「全天」完单 > 0 的日期；" +
-    "物流责 / 投诉 / 差评 / 提前点 / 索赔 / 高笔单未完成单 = 考核运单明细里 6 类异常订单计数（索赔只算非提前点索赔；高笔单须同时命中物流责取消单，两个标签都保留）；" +
-    "另用申诉 / 违规处罚列表（违规状态=成立、分类=差评+投诉、接口按 2 天分段）的运单号去重后" +
-    "逗号拼接批量回查匹配考核运单明细，两路按运单去重；坏单标签与数量一律以考核运单明细 4 列为准，" +
-    "违规分类本身不算标签、回查命中但 4 列全「否」的单不计入（与质量运营同口径）；" +
+    "物流责 / 投诉 / 差评 / 提前点 / 索赔 / 高笔单未完成单 = 考核运单明细里 6 类异常订单计数（索赔按「是否索赔单」列原值，含同时提前点的单；高笔单须同时命中物流责取消单，两个标签都保留）；" +
+    "另用本月违规处罚列表（跳过「超时」类、接口按 2 天分段）的运单号去重后" +
+    "分组批量回查考核运单明细；坏单标签与数量一律以考核运单明细 6 列为准，" +
+    "申诉成功的单不整单剔除、违规分类本身不算标签、回查命中但 6 列全「否」的单不计入（与质量运营同口径）；" +
     "共享缓存只写 T+1 结算的历史出勤行，当天 T0 未结算数据不进缓存（与质量运营炸班次口径一致）；" +
     "出勤异常 / 首跑 / 坏单均按「骑手id＋站点id」归集，同一骑手跨站点各站分开计、不重复；金额单位人民币元。";
 }
@@ -4277,6 +4447,7 @@ async function loadAll() {
   state.loading = false;
   $("btn-refresh").disabled = false;
   loadDetailData(gen, teamIds);      // 后台补 6 列，不阻塞主表
+  loadResignations(gen);             // v3.58.51：离职申请（预离职时间），同样后台补
   loadScaleData(gen);                // v3.31.0：规模汇总（站点 / 人资 / 区间考勤），同样不阻塞
 }
 
@@ -4319,15 +4490,24 @@ async function loadDetailData(gen, teamIds) {
     const complete = a.status === "fulfilled" && k.status === "fulfilled";
     const teams = (state.scale.teams && state.scale.teams.length) ? state.scale.teams : scaleTeamsFromBills();
     const raw = {
-      v: 6, month: state.month, ts: Date.now(), complete,
+      v: 8, month: state.month, ts: Date.now(), complete,
       teams: (teams || []).map((t) => ({ id: String(t.id), name: String(t.name || "") })),
-      recs: (a.status === "fulfilled" && Array.isArray(a.value.rows))
-        ? settledRows(a.value.rows, state.month) : [],
+      recs: packShareRecs((a.status === "fulfilled" && Array.isArray(a.value.rows))
+        ? settledRows(a.value.rows, state.month) : []),
       orders: state.rawOrders || []
     };
     // 半份数据不写缓存，避免质量运营复用后「坏单矩阵出不来」
-    if (complete && (raw.recs.length || raw.orders.length))
-      localStorage.setItem(SHARE_LS + state.month, JSON.stringify(raw));
+    if (complete && (raw.recs.length || raw.orders.length)) {
+      const payload = JSON.stringify(raw);
+      try {
+        localStorage.setItem(SHARE_LS + state.month, payload);
+      } catch (e) {
+        // v3.58.43：配额不足（旧版本 2MB 级缓存没清）先清旧 key 再写一次
+        try {
+          if (purgeStaleShared()) localStorage.setItem(SHARE_LS + state.month, payload);
+        } catch (e2) { /* 仍失败不影响主表 */ }
+      }
+    }
   } catch (e) { /* 配额不足不影响主表 */ }
 }
 
@@ -4664,6 +4844,7 @@ window.__WF__ = { state, COLS, PAGE_COLS, buildRows, attachDetail, visibleRows, 
     const m = chrome.runtime.getManifest && chrome.runtime.getManifest();
     if (m && m.version) $("tb-ver").textContent = "v" + m.version;
   } catch (e) { /* ignore */ }
+  purgeStaleShared();                  // v3.58.43：先清旧版本整月缓存，给新缓存腾配额
   try { await extMsg({ type: "ENSURE_RULES" }); } catch (e) { /* ignore */ }
   if (window.__WB_TEST__) { applyData(); setProgress(100, ""); return; }
   loadAll();

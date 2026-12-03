@@ -210,3 +210,8 @@ table.deduct-table td:last-child { white-space: normal; word-break: break-word; 
 table.deduct-table tr.deduct-bad { background: #FEF2F2; }
 table.deduct-table em { color: #9CA3AF; font-style: normal; font-size: 10.5px; margin-left: 4px; }
 .deduct-pick { width: 14px; height: 14px; cursor: pointer; }
+
+/* 批量登记：月份输入 + 上一月快捷按钮 */
+.rent-month-row { display: flex; align-items: center; gap: 6px; }
+.rent-month-row .rent-input { flex: 1 1 auto; min-width: 0; }
+.rent-month-row .rent-head-btn { flex: none; height: 30px; padding: 0 10px; }

@@ -61,6 +61,13 @@ const LS_RESIGN = "wb_todo_resign_v1";
 const LS_RESIGN_AUTO = "wb_todo_resign_auto_v1";
 const LS_RESIGN_AUTO_H = "wb_todo_resign_auto_h_v1";   // 自动确认阈值（小时），默认 12
 const RESIGN_PAGE_URL = "https://aeolus.ele.me/?targetId=66300#/app/xuanxing/hooh-mixin/fengshen-rider-resignation/index.html";
+// v3.58.53：合规车电审核（平台抽查不通过）
+const API_VH_TEAMS = XT + "xtop.knight.captainVehicleFS.queryAuthTeamList/1.0";
+const API_VH_LIST = XT + "xtop.knight.captainVehicleFS.queryAeolusVehicleAuditList/1.0";
+const API_VH_DETAIL = XT + "xtop.knight.captainVehicleFS.queryAeolusVehicleAuditDetail/1.0";
+const VH_PAGE_URL = "https://aeolus.ele.me/?targetId=65700#/vehicle-audit?platform=aeolus";
+const VH_TEAM_CHUNK = 5;      // 接口硬限制：一次最多查 5 个站点
+const VH_PAGE_SIZE = 50;
 const LEDGER_DAYS = 30;        // 台账取值窗口：跟台账明细页默认的「近 30 天」一致
 const OSS_APP = {
   appId: "94A54F5D-F7D0-A69B-10A6-E2D591F33010",
@@ -124,7 +131,9 @@ const state = {
   // v3.57.90 健康证待处理（未上传 / 即将过期 / 已过期，启用中）
   health: [], healthAt: 0, healthLoading: false, healthError: "",
   healthPartial: false, healthOrderError: "", healthTeams: [],
-  healthOnly: localStorage.getItem("wb_todo_health_only_v1") === "1"
+  healthOnly: localStorage.getItem("wb_todo_health_only_v1") === "1",
+  // v3.58.53 车电审核不通过（平台抽查不通过）
+  vehicle: [], vehicleAt: 0, vehicleLoading: false, vehicleError: "", vehicleTeams: []
 };
 
 function loadWarnCfg() {
@@ -1037,6 +1046,31 @@ function loadResignAutoH() {
   if (!isFinite(n) || n <= 0) return 12;
   return Math.min(72, Math.max(1, Math.round(n)));
 }
+/** v3.58.48：把「自动确认」开关 / 阈值同步给 Service Worker，页面关掉后由后台继续执行。
+ *  runNow=true 时让后台立刻跑一轮（用于「刚打开就发现已经该处理」的场景）。 */
+function syncResignAutoToBg(runNow) {
+  try {
+    chrome.runtime.sendMessage({
+      type: runNow ? "RESIGN_AUTO_NOW" : "RESIGN_AUTO_SYNC",
+      auto: !!state.resignAuto,
+      hours: state.resignAutoH
+    }, () => { /* 后台没醒 / 未注册时忽略 */ });
+  } catch (e) { /* ignore */ }
+}
+/** 读后台最近一次运行结果，挂在离职区块副标题上，方便确认后台真的在工作。 */
+function loadBgResignLog() {
+  try {
+    chrome.storage.local.get("resignAutoLog", (o) => {
+      const l = o && o.resignAutoLog;
+      if (!l || !l.ts || Date.now() - l.ts > 24 * 3600 * 1000) return;
+      const t = shortTime(new Date(l.ts));
+      if (l.err) state.bgLogText = `后台自动确认出错：${String(l.err).slice(0, 40)}（${t}）`;
+      else if (l.done && l.done.length) state.bgLogText = `后台已自动确认 ${l.done.length} 条（${t}）`;
+      else if (l.failed && l.failed.length) state.bgLogText = `后台自动确认失败 ${l.failed.length} 条（${t}）`;
+      if (state.bgLogText) renderAll();
+    });
+  } catch (e) { /* ignore */ }
+}
 function resignAutoLabel() {
   const b = $("btn-resign-auto");
   const box = $("resign-auto-h");
@@ -1044,13 +1078,15 @@ function resignAutoLabel() {
   if (!b) return;
   b.textContent = `自动确认：${state.resignAuto ? "开" : "关"}`;
   b.classList.toggle("is-on", !!state.resignAuto);
-  b.title = `审批剩余不足 ${state.resignAutoH} 小时时，自动用最迟离职日期确认通过（当前${state.resignAuto ? "已开启" : "关闭"}，右侧可改阈值）`;
+  b.title = `审批剩余不足 ${state.resignAutoH} 小时时，自动用最迟离职日期确认通过（当前${state.resignAuto ? "已开启" : "关闭"}，右侧可改阈值）；开启后由后台每 5 分钟检查一次，本页关掉也生效`;
 }
 /** 离职操作类接口的参数包裹方式不统一（params / 裸参数 / params.request），
  *  依次试几种，返回第一个「业务成功」的结果；全部失败才抛出最后一次的错误。 */
 async function callResignAction(url, inners) {
   const list = Array.isArray(inners) ? inners : [inners];
-  const shapes = (inner) => [{ params: inner }, inner, { params: { request: inner } }];
+  // v3.58.47：实测这几个离职接口只认 { params: { request: {...} } }（其余两种返回
+  // top-level 400 "body param is required:request"），把它放第一位，少两次无效请求。
+  const shapes = (inner) => [{ params: { request: inner } }, { params: inner }, inner];
   let lastErr = null;
   for (const inner of list) {
     for (const shape of shapes(inner)) {
@@ -1058,6 +1094,7 @@ async function callResignAction(url, inners) {
         const j = await request(url, shape);
         const fail = ledgerCallFailed(j);
         if (!fail) return j;
+        if (callAlreadyHandled(j)) return j;   // 幂等：已经处理过 = 目的已达到
         lastErr = new Error(fail);
         lastErr.raw = j;
       } catch (e) { lastErr = e; }
@@ -1104,7 +1141,10 @@ async function autoConfirmResign() {
       } catch (e) {
         state.resignAutoFail.set(key, Date.now());
         const msg = String((e && e.message) || e);
-        const raw = e && e.raw ? ` 返回：${JSON.stringify(e.raw).slice(0, 220)}` : "";
+        // v3.58.47：优先展示后端 result.msg（可读），没有再退回原始 JSON 片段
+        const rm = e && e.raw && e.raw.result && (e.raw.result.msg || e.raw.result.message);
+        const raw = rm ? ` 返回：${String(rm).slice(0, 160)}`
+          : (e && e.raw ? ` 返回：${JSON.stringify(e.raw).slice(0, 260)}` : "");
         state.resignAutoErr = `${who}：${msg}${raw}`;
         showNotice(`自动确认失败：${who}（${msg}）。10 分钟内不再重试，可点「处理」手动确认。`, "err", 12000);
         renderAll();
@@ -1213,7 +1253,7 @@ function renderResign() {
   const sub = $("td-resign-sub");
   if (!sec || !box) return;
   const visible = state.filter !== "training" && state.filter !== "ledger"
-    && state.filter !== "health";
+    && state.filter !== "health" && state.filter !== "vehicle";
   sec.hidden = !visible;
   if (!visible) return;
   const rows = resignPending();
@@ -1223,6 +1263,7 @@ function renderResign() {
     else if (state.resignError) parts.push("读取失败：" + state.resignError);
     else parts.push(`剩余 ≤ ${int(state.catCfg.resignHours)} 小时 · 待审核 ${rows.length} 条`);
     if (state.resignAutoErr) parts.push("自动确认失败：" + state.resignAutoErr.slice(0, 60));
+    if (state.bgLogText) parts.push(state.bgLogText);
     if (state.resignAt) parts.push("更新于 " + shortTime(new Date(state.resignAt)));
     sub.textContent = parts.join(" · ");
   }
@@ -1694,7 +1735,7 @@ function renderHealth() {
   const sec = $("td-health"), box = $("td-health-list"), sub = $("td-health-sub");
   if (!sec || !box) return;
   const visible = state.filter !== "training" && state.filter !== "ledger"
-    && state.filter !== "resign";
+    && state.filter !== "resign" && state.filter !== "vehicle";
   sec.hidden = !visible;
   if (!visible) return;
   const all = healthPending();
@@ -1771,7 +1812,7 @@ function renderLedger() {
   const sub = $("td-ledger-sub");
   if (!sec || !box) return;
   const visible = state.filter !== "training" && state.filter !== "resign"
-    && state.filter !== "health";
+    && state.filter !== "health" && state.filter !== "vehicle";
   sec.hidden = !visible;
   if (!visible) return;
   const pending = ledgerPending();
@@ -1903,13 +1944,24 @@ function closeLedgerModal() {
 function ledgerCallFailed(j) {
   if (!j) return "接口无响应";
   if (j.error) return j.error.message || "接口报错";
-  if (j.code !== undefined && j.code !== 200 && j.code !== 0) return j.message || "接口返回异常";
+  // v3.58.47：业务码有的是数字、有的是字符串（"400"），统一按字符串比；
+  // 失败原因有的写在 message、有的写在 msg，两个都取，别再退化成干巴巴的「操作失败」。
+  if (j.code !== undefined && String(j.code) !== "200" && String(j.code) !== "0")
+    return j.message || j.msg || "接口返回异常";
   const r = j.result;
   if (r && typeof r === "object") {
-    if (r.code !== undefined && r.code !== 0 && r.code !== 200) return r.message || "操作失败";
-    if (r.data === false) return r.message || "操作失败";
+    const code = r.code === undefined ? "" : String(r.code);
+    if (code && code !== "0" && code !== "200") return r.msg || r.message || "操作失败";
+    if (r.data === false) return r.msg || r.message || "操作失败";
   }
   return "";
+}
+/** v3.58.47：离职确认 / 撤销接口在「已经处理过」时会返回业务错（未找到需要处理的申请），
+ *  这属于幂等成功 —— 目标状态已经达成，不该当失败重试、更不该弹红字。 */
+function callAlreadyHandled(j) {
+  try {
+    return /未找到需要处理的申请|最新申请状态|已被处理|已处理|已经处理|已撤销|已通过|重复提交/.test(JSON.stringify(j || ""));
+  } catch (e) { return false; }
 }
 
 async function voidLedger() {
@@ -2003,7 +2055,8 @@ function renderTraining() {
   const sub = $("td-train-sub");
   if (!sec || !grid) return;
   const visible = state.filter !== "overdue" && state.filter !== "today"
-    && state.filter !== "ledger" && state.filter !== "resign" && state.filter !== "health";
+    && state.filter !== "ledger" && state.filter !== "resign" && state.filter !== "health"
+    && state.filter !== "vehicle";
   sec.hidden = !visible;
   if (!visible) return;
   const cards = threeCardIndex();
@@ -2147,14 +2200,16 @@ async function refreshAll() {
       fetchTraining({ silent: true }),
       fetchLedger({ silent: true }),
       fetchResign({ silent: true }),
-      fetchHealth({ silent: true })
+      fetchHealth({ silent: true }),
+      fetchVehicles({ silent: true })
     ]);
     const bits = [
       `商站任务 ${state.tasks.length} 条`,
       `培训 ${state.training.length} 人`,
       `台账待审核 ${ledgerPending().length} 条`,
       `离职待审核 ${resignPending().length} 条`,
-      `健康证待处理 ${state.health.length} 人`
+      `健康证待处理 ${state.health.length} 人`,
+      `车电审核不通过 ${state.vehicle.length} 条`
     ];
     const errs = [];
     if (state.error) errs.push("商站任务：" + state.error);
@@ -2162,6 +2217,7 @@ async function refreshAll() {
     if (state.ledgerError) errs.push("台账：" + state.ledgerError);
     if (state.resignError) errs.push("离职：" + state.resignError);
     if (state.healthError) errs.push("健康证：" + state.healthError);
+    if (state.vehicleError) errs.push("车电审核：" + state.vehicleError);
     if (errs.length) showNotice("部分数据刷新失败 —— " + errs.join("；"), "err", 6000);
     else showNotice("已刷新全部数据：" + bits.join(" · "), "", 3200);
     renderAll();
@@ -2183,12 +2239,198 @@ function filteredTasks() {
   return allItems().filter((t) => {
     const ws = warnState(t);
     if (state.filter === "training") return false;
+    if (state.filter === "vehicle") return false;
     if (state.filter === "warn" && !isWarn(ws)) return false;
     if (state.filter === "today" && ws.level !== "today") return false;
     if (state.filter === "overdue" && ws.level !== "overdue") return false;
     if (!q) return true;
     return `${t.taskName} ${t.taskObject} ${t.executorName} ${t.taskDesc} ${t.group} ${t.taskCategory} ${t.riderName || ""} ${t.station || ""}`
       .toLowerCase().includes(q);
+  });
+}
+
+// ---------------------------------------------------------------- 车电审核不通过（v3.58.53）
+function vhTime(v) {
+  if (v == null || v === "") return "—";
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 16).replace("T", " ");
+  const ms = Number(v);
+  if (!Number.isFinite(ms) || ms <= 0) return String(v);
+  return ymdTime(new Date(ms < 1e12 ? ms * 1000 : ms));
+}
+/** 拉本月「平台抽查不通过」的车电审核明细（接口一次最多 5 个站点，按 5 个一组查）。 */
+async function fetchVehicles(opts) {
+  const silent = !!(opts && opts.silent);
+  if (state.vehicleLoading) return;
+  state.vehicleLoading = true; state.vehicleError = "";
+  renderAll();
+  try {
+    let teams = state.vehicleTeams || [];
+    if (!teams.length) {
+      const j = await request(API_VH_TEAMS, { params: { param: {} } });
+      const d = (j && j.result) || {};
+      teams = (Array.isArray(d.list) ? d.list : []).map((x) => Number(x.teamId)).filter(Boolean);
+      if (!teams.length) throw new Error(d.message || "未取到车电审核授权站点");
+      state.vehicleTeams = teams;
+    }
+    const now = new Date();
+    const p2 = (n) => String(n).padStart(2, "0");
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const start = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-01 00:00:00`;
+    const end = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(last)} 23:59:59`;
+    const rows = [];
+    for (let i = 0; i < teams.length; i += VH_TEAM_CHUNK) {
+      const teamIds = teams.slice(i, i + VH_TEAM_CHUNK);
+      for (let page = 1; page <= 10; page++) {
+        const j2 = await request(API_VH_LIST, { params: { param: {
+          teamIds, qcStatus: 2, uploadTimeStart: start, uploadTimeEnd: end,
+          pageNo: page, pageSize: VH_PAGE_SIZE
+        } } });
+        const d2 = (j2 && j2.result) || {};
+        if (d2.success === false) throw new Error(d2.message || "车电审核查询失败");
+        const list = Array.isArray(d2.list) ? d2.list : [];
+        rows.push(...list);
+        if (!d2.hasNext || !list.length) break;
+      }
+      if (i + VH_TEAM_CHUNK < teams.length) await sleepMs(200);
+    }
+    const map = new Map();
+    for (const r of rows) map.set(String(r.auditId || `${r.knightId}_${r.plateNumber}`), r);
+    state.vehicle = [...map.values()].sort((a, b) =>
+      String(b.uploadTime || "").localeCompare(String(a.uploadTime || "")));
+    state.vehicleAt = Date.now();
+  } catch (e) {
+    state.vehicleError = String((e && e.message) || e);
+    if (!silent) showNotice("车电审核读取失败：" + state.vehicleError, "err", 4000);
+  } finally {
+    state.vehicleLoading = false;
+    renderAll();
+  }
+}
+function vehicleDetailHtml(d) {
+  const resTxt = Number(d.auditResult) === 1 ? "通过" : Number(d.auditResult) === 2 ? "不通过" : (d.auditResultText || "—");
+  const info = [
+    ["骑手", `${d.knightName || "—"} · ${d.knightId || "—"}`],
+    ["车牌号", d.plateNumber || "—"],
+    ["车辆类型", d.vehicleType === 1 ? "电动车" : (d.vehicleTypeText || d.vehicleType || "—")],
+    ["审核结果", `${d.auditStageName || "—"}（${resTxt}）`],
+    ["审核时间", vhTime(d.auditTime)],
+    ["上传时间", vhTime(d.uploadTime)],
+    ["审核人", d.auditOperator || "—"],
+    ["定位城市", d.cityName || "—"]
+  ];
+  let html = `<div class="lg-info">` +
+    info.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("") + `</div>`;
+  if (d.failureReason) html += `<div class="vh-fail"><b>不通过原因：</b>${esc(d.failureReason)}</div>`;
+  // v3.58.55：车辆基础信息放最上面（其次充换电信息，其余保持接口顺序）
+  const groups = (Array.isArray(d.displayInfo) ? d.displayInfo : []).slice();
+  const groupRank = (g) => {
+    const n = String((g && g.groupName) || "");
+    if (/车辆基础信息/.test(n)) return 0;
+    if (/充换电/.test(n)) return 1;
+    return 2;
+  };
+  groups.sort((a, b) => groupRank(a) - groupRank(b));
+  for (const g of groups) {
+    const items = Array.isArray(g.displayInfoList) ? g.displayInfoList : [];
+    const isPic = (it) => it.fieldType === "pic_upload" && /^https?:/i.test(String(it.value || ""));
+    const fields = items.filter((it) => !isPic(it));
+    const pics = items.filter(isPic);
+    html += `<h4 class="vh-group">${esc(g.groupName || "")}</h4>`;
+    // v3.58.54：文字字段两列排、照片单独做成画廊，避免右侧大片留白
+    if (fields.length) {
+      html += `<div class="vh-grid">` + fields.map((it) =>
+        `<div class="vh-item"><span>${esc(it.title || "")}</span>` +
+        `<b>${esc(String(it.value == null ? "" : it.value) || "—")}</b></div>`).join("") + `</div>`;
+    }
+    if (pics.length) {
+      html += `<div class="vh-pics">` + pics.map((it) => {
+        const u = String(it.value).replace(/^http:/i, "https:");
+        return `<figure class="vh-pic"><a href="${esc(u)}" target="_blank" rel="noreferrer" title="点击看大图">` +
+          `<img src="${esc(u)}" loading="lazy" alt=""></a>` +
+          `<figcaption>${esc(it.title || "照片")}</figcaption></figure>`;
+      }).join("") + `</div>`;
+    }
+  }
+  let flow = [];
+  try { flow = (JSON.parse(d.auditFlow || "null") || {}).stages || []; } catch (e) { flow = []; }
+  if (flow.length) {
+    const stageName = { FIRST_AUDIT: "初审", SECOND_AUDIT: "二审", MINGJING_QC: "明镜质检" };
+    html += `<h4 class="vh-group">审核流程</h4><table class="vh-tbl">`;
+    for (const st of flow) {
+      const ok = Number(st.auditResult) === 1 ? "通过" : Number(st.auditResult) === 2 ? "不通过" : "—";
+      html += `<tr><th>${esc(stageName[st.stage] || st.stage || "—")}</th><td>` +
+        `${esc(vhTime(st.auditTime))} · ${esc(ok)}` +
+        (st.operator ? ` · ${esc(st.operator)}` : "") +
+        (st.failureReason ? `<br><span class="vh-dim">${esc(st.failureReason)}</span>` : "") +
+        `</td></tr>`;
+    }
+    html += `</table>`;
+  }
+  html += `<div class="td-train-empty" style="padding:8px 0 0;font-size:11px;color:#94A3B8">` +
+    `数据取「物流安全 → 合规车电审核」同一套接口；图片点开可看大图。</div>`;
+  return html;
+}
+async function openVehicleDetail(auditId) {
+  const mask = $("td-vh-mask"), body = $("td-vh-body");
+  if (!mask || !body) return;
+  const row = state.vehicle.find((x) => String(x.auditId) === String(auditId));
+  if ($("td-vh-title")) $("td-vh-title").textContent = `车电审核详情 · ${row ? (row.knightName || "") : ""}`;
+  mask.hidden = false;
+  body.innerHTML = '<div class="td-train-empty">正在读取审核详情…</div>';
+  try {
+    const j = await request(API_VH_DETAIL, { params: { param: { auditId: String(auditId) } } });
+    const d = (j && j.result) || null;
+    if (!d || d.success === false) throw new Error((d && d.message) || "接口没有返回审核详情");
+    body.innerHTML = vehicleDetailHtml(d);
+  } catch (e) {
+    body.innerHTML = `<div class="td-train-empty err">读取审核详情失败：${esc(String((e && e.message) || e))}</div>`;
+  }
+}
+function closeVehicleDetail() { const m = $("td-vh-mask"); if (m) m.hidden = true; }
+function renderVehicle() {
+  const sec = $("td-vehicle"), box = $("td-vehicle-list"), sub = $("td-vehicle-sub");
+  if (!sec || !box) return;
+  const visible = state.filter !== "training" && state.filter !== "ledger"
+    && state.filter !== "resign" && state.filter !== "health";
+  sec.hidden = !visible;
+  if (!visible) return;
+  const rows = state.vehicle;
+  if (sub) {
+    const parts = [];
+    if (state.vehicleLoading) parts.push("正在读取本月车电审核…");
+    else if (state.vehicleError) parts.push("读取失败：" + state.vehicleError);
+    else parts.push(`本月 · 平台抽查不通过 ${rows.length} 条`);
+    if (state.vehicleAt) parts.push("更新于 " + shortTime(new Date(state.vehicleAt)));
+    sub.textContent = parts.join(" · ");
+  }
+  if (state.vehicleLoading && !rows.length) {
+    box.innerHTML = `<div class="td-train-empty">正在读取车电审核…</div>`;
+    return;
+  }
+  if (state.vehicleError && !rows.length) {
+    box.innerHTML = `<div class="td-train-empty err">车电审核读取失败：${esc(state.vehicleError)}</div>`;
+    return;
+  }
+  if (!rows.length) {
+    box.innerHTML = `<div class="td-train-empty">本月没有抽查不通过的车电审核 🎉</div>`;
+    return;
+  }
+  box.innerHTML = rows.map((r) => {
+    const meta = [
+      r.knightMobile ? esc(r.knightMobile) : "",
+      `上传 ${esc(vhTime(r.uploadTime))}`,
+      `审核 ${esc(vhTime(r.auditTime))}${r.auditSystem ? " · " + esc(r.auditSystem) : ""}`,
+      r.qcOperator ? `质检 ${esc(r.qcOperator)}` : ""
+    ].filter(Boolean).join(" ｜ ");
+    return `<div class="td-lrow is-vehicle">` +
+      `<div class="l-main"><div class="l-title">${esc(r.knightName || "—")}` +
+      `<span class="l-cat">${esc(r.plateNumber || "—")} · ${esc(r.vehicleTypeText || "")}</span></div>` +
+      `<div class="l-meta">${meta}</div></div>` +
+      `<span class="td-badge overdue">抽查不通过</span>` +
+      `<button type="button" class="ghost l-btn" data-vh-id="${esc(r.auditId)}">查看详情</button></div>`;
+  }).join("");
+  box.querySelectorAll("[data-vh-id]").forEach((b) => {
+    b.addEventListener("click", () => openVehicleDetail(b.dataset.vhId));
   });
 }
 
@@ -2207,7 +2449,8 @@ function renderKpis() {
   const ledgerCount = ledgerPending().length;
   const resignCount = resignPending().length;
   const healthCount = state.health.length;
-  const totalWarn = warnTasks + train + ledgerCount + resignCount + healthCount;
+  const vehicleCount = state.vehicle.length;
+  const totalWarn = warnTasks + train + ledgerCount + resignCount + healthCount + vehicleCount;
 
   const warnGroups = new Map();
   for (const t of state.tasks) {
@@ -2224,7 +2467,7 @@ function renderKpis() {
     { k: "warn", label: "任务预警", v: totalWarn, cls: "warn", big: true,
       s: `全部预警 ${int(totalWarn)} 条`,
       breakdown: [["商站任务", warnTasks], ["新骑手培训", train], ["台账待审核", ledgerCount],
-        ["离职待审核", resignCount], ["健康证待处理", healthCount]],
+        ["离职待审核", resignCount], ["健康证待处理", healthCount], ["车电审核不通过", vehicleCount]],
       chips: warnChips },
     { k: "today", label: "今日到期", v: today, cls: "bad", s: "商站任务有效期在今天" },
     { k: "overdue", label: "已超时", v: overdue, cls: "bad", s: "商站任务已过有效期" }
@@ -2238,7 +2481,9 @@ function renderKpis() {
     { k: "resign", label: "离职待审核", v: resignCount, cls: resignCount ? "bad" : "",
       s: `剩余 ≤ ${int(state.catCfg.resignHours)} 小时` },
     { k: "health", label: "健康证待处理", v: healthCount, cls: healthCount ? "warn" : "",
-      s: "启用中 · 未上传 / 即将过期 / 已过期" }
+      s: "启用中 · 未上传 / 即将过期 / 已过期" },
+    { k: "vehicle", label: "车电审核不通过", v: vehicleCount, cls: vehicleCount ? "bad" : "",
+      s: "本月 · 平台抽查不通过" }
   ];
 
   const paint = (cards, target) => {
@@ -2340,6 +2585,11 @@ function renderCount() {
       (state.ledgerLoading ? " · 正在读取…" : "");
     return;
   }
+  if (state.filter === "vehicle") {
+    el.textContent = `车电审核不通过 ${state.vehicle.length} 条` +
+      (state.vehicleLoading ? " · 正在读取…" : "");
+    return;
+  }
   if (state.filter === "health") {
     el.textContent = `健康证待处理 ${state.health.length} 人` +
       (state.healthLoading ? " · 正在读取…" : "");
@@ -2366,6 +2616,7 @@ function renderAll() {
   renderLedger();
   renderResign();
   renderHealth();
+  renderVehicle();
   renderTable();
   renderCount();
   renderWarnSummary();
@@ -2470,11 +2721,12 @@ function bind() {
   if (rgClose) rgClose.addEventListener("click", closeResignModal);
   const rauto = $("btn-resign-auto");
   if (rauto) rauto.addEventListener("click", async () => {
-    if (!state.resignAuto && !window.confirm(`开启后，审批剩余不足 ${state.resignAutoH} 小时的离职申请会自动用「最迟离职日期」确认通过（不可撤销）。确定开启？`)) return;
+    if (!state.resignAuto && !window.confirm(`开启后，审批剩余不足 ${state.resignAutoH} 小时的离职申请会自动用「最迟离职日期」确认通过（不可撤销）。开启后浏览器在后台也会每 5 分钟检查一次，不依赖本页是否打开。确定开启？`)) return;
     state.resignAuto = !state.resignAuto;
     state.resignAutoErr = "";
     try { localStorage.setItem(LS_RESIGN_AUTO, state.resignAuto ? "1" : "0"); } catch (e) { /* ignore */ }
     resignAutoLabel();
+    syncResignAutoToBg(false);   // 后台总开关跟随页面设置
     if (!state.resignAuto) return;
     // 先数一下有多少条落入阈值，方便在「一条都没有」时给出明确反馈
     const hit = resignPending().filter((r) => r.stateCode === "created").filter((r) => {
@@ -2499,6 +2751,7 @@ function bind() {
       rh.value = String(v);
       try { localStorage.setItem(LS_RESIGN_AUTO_H, String(v)); } catch (e) { /* ignore */ }
       resignAutoLabel();
+      syncResignAutoToBg(false);
       if (state.resignAuto) autoConfirmResign();
     };
     rh.addEventListener("change", applyH);
@@ -2519,6 +2772,15 @@ function bind() {
   });
   const hopen = $("btn-health-open");
   if (hopen) hopen.addEventListener("click", () => window.open(HC_PAGE_URL, "_blank", "noopener"));
+  // v3.58.53：车电审核
+  const vhRef = $("btn-vehicle-refresh");
+  if (vhRef) vhRef.addEventListener("click", () => fetchVehicles());
+  const vhOpen = $("btn-vehicle-open");
+  if (vhOpen) vhOpen.addEventListener("click", () => window.open(VH_PAGE_URL, "_blank", "noopener"));
+  const vhClose = $("td-vh-close"), vhDone = $("td-vh-done"), vhMask = $("td-vh-mask");
+  if (vhClose) vhClose.addEventListener("click", closeVehicleDetail);
+  if (vhDone) vhDone.addEventListener("click", closeVehicleDetail);
+  if (vhMask) vhMask.addEventListener("click", (e) => { if (e.target === vhMask) closeVehicleDetail(); });
   const lbtn = $("btn-ledger-refresh");
   if (lbtn) lbtn.addEventListener("click", () => fetchLedger());
   const llist = $("td-ledger-list");
@@ -2554,6 +2816,7 @@ function bind() {
   $("td-cfg-mask").addEventListener("click", (e) => { if (e.target === $("td-cfg-mask")) closeWarnCfg(); });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if ($("td-vh-mask") && !$("td-vh-mask").hidden) { closeVehicleDetail(); return; }
     if ($("td-rg-mask") && !$("td-rg-mask").hidden) { closeResignModal(); return; }
     if (!$("td-lg-mask") || $("td-lg-mask").hidden) closeWarnCfg();
     else closeLedgerModal();
@@ -2602,6 +2865,7 @@ function autoRefresh(force) {
   if (!state.healthLoading && (force || !state.healthAt || now - state.healthAt >= Math.max(every, 15 * 60 * 1000) - 5000)) {
     fetchHealth({ silent: true });
   }
+  if (!state.vehicleLoading && due(state.vehicleAt)) fetchVehicles({ silent: true });
 }
 
 (function boot() {
@@ -2635,12 +2899,15 @@ function autoRefresh(force) {
     state.healthAt = hcached.ts || 0;
   }
   resignAutoLabel();
+  syncResignAutoToBg(false);   // 首次升级 / 换浏览器时把设置推给后台
+  loadBgResignLog();
   renderAll();
   loadTasks();
   fetchTraining({ silent: !!cached });
   fetchLedger({ silent: !!lcached });
   fetchResign({ silent: !!rcached });
   fetchHealth({ silent: !!hcached });
+  fetchVehicles({ silent: true });
   setInterval(autoRefresh, 60 * 1000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) autoRefresh(false);

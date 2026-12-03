@@ -84,6 +84,7 @@ table.ql-tbl th.ql-rider .qr-sub { display: block; font-weight: 400; color: #9CA
 .ql-pop-body th, .ql-pop-body td { border: 1px solid #EEF0F3; padding: 5px 8px; text-align: center; }
 .ql-pop-body th { background: #FAFBFD; font-weight: 600; color: #374151; position: sticky; top: 0; }
 .ql-pop-body td.lft, .ql-pop-body th.lft { text-align: left; }
+.ql-pop-body td.nw, .ql-pop-body th.nw { white-space: nowrap; }   /* v3.58.49：违规单号 / 分类 / 申诉状态不竖排拆字 */
 .ql-pop-body td.ql-reason { min-width: 240px; max-width: 460px; white-space: normal;
   line-height: 1.5; color: #374151; }
 .ql-pop-body .mk { display: inline-block; padding: 0 8px; border-radius: 8px; font-size: 12px; font-weight: 600; }
@@ -132,6 +133,12 @@ table.ql-tbl tr.ql-badsum-row b { color: #1D4ED8; }
 .ql-order-head strong { font-size: 15px; color: #1F2937; }
 .ql-order-head button { padding: 2px 11px; font-size: 18px; line-height: 1.2; }
 .ql-order-body { overflow: auto; padding: 14px 16px 18px; }
+/* v3.58.50：申诉详情（违规单） */
+.ql-order.ql-appeal { width: min(760px, 100%); }
+.ql-appeal-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; background: #FFFFFF; border-radius: 10px; overflow: hidden; }
+.ql-appeal-tbl th { width: 96px; text-align: right; padding: 8px 14px 8px 0; color: #6B7280; font-weight: 500; vertical-align: top; }
+.ql-appeal-tbl td { padding: 8px 12px 8px 0; text-align: left; vertical-align: top; color: #1F2937; word-break: break-all; }
+.ql-appeal-tbl tr + tr { border-top: 1px solid #F3F4F6; }
 .ql-order-loading { padding: 40px 0; text-align: center; color: #6B7280; font-size: 13px; }
 .ql-order-error { padding: 34px 18px; text-align: center; color: #B91C1C; font-size: 13px; line-height: 1.8; }
 .ql-order-sec { background: #FFFFFF; border: 1px solid #E7ECF5; border-radius: 10px;

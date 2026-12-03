@@ -97,6 +97,13 @@
         <label class="rent-field rent-num">数量
           <input id="batch-num" class="rent-input" type="number" min="1" max="99" value="1">
         </label>
+        <label class="rent-field" title="选择登记的月份：开始日期取该月里最早可绑定的日期，结束日期默认到该月最后一天">
+          月份
+          <span class="rent-month-row">
+            <input id="batch-month" class="rent-input rent-month" type="month">
+            <button type="button" id="batch-month-prev" class="ghost rent-head-btn" title="切到上一个月">上一月</button>
+          </span>
+        </label>
         <label class="rent-field">开始日期
           <input id="batch-start" class="rent-input" type="date">
         </label>
@@ -115,6 +122,7 @@
       <h2>按金额反算登记</h2>
       <span class="rent-hint">骑士ID + 金额 → 自动算天数与数量 · 从最早可绑定日排到今天 · 误差 ≤ 1 天次</span>
       <span class="rent-head-right">
+        <input type="month" id="deduct-month" class="rent-input rent-month" title="折算月份：影响当月天数、日扣款、本月已绑与封顶余量">
         <span id="deduct-scope" class="rent-scope" title="按金额反算只在当前选中的站点范围里找骑手；要跨全部站点就点右边按钮"></span>
         <button id="deduct-all-sites" class="ghost rent-head-btn" type="button"
           title="把页面站点范围切到「全部站点」后重新生成，可登记任意站点的骑手">读全部站点</button>
@@ -147,7 +155,7 @@
         <button id="deduct-generate" class="primary">生成预览</button>
         <button id="deduct-run" class="ghost">执行 0 条</button>
         <div id="deduct-msg" class="rent-msg"></div>
-        <div class="rent-hint">算法：目标天次 = ⌊金额 ÷ 月扣款 × 当月天数⌋；天数由高到低、数量由低到高，取第一个 |目标 − 天数×数量| ≤ 1 的组合。窗口只取「最早可绑定日 → 今天」的第一段连续可绑日期，遇到已绑定日即截止。<b>金额受封顶约束：一张单 ≤ 单项封顶，同一骑手各类型合计 ≤ 合计封顶（含今天已登记），超了直接拦下不提交。</b><br>骑手范围跟页面左上角的站点选择走：想登记别的站点的人，先在上方勾上那个站点（或点「读全部站点」）。</div>
+        <div class="rent-hint">算法：目标天次 = ⌊金额 ÷ 月扣款 × 当月天数⌋；天数由高到低、数量由低到高，取第一个 |目标 − 天数×数量| ≤ 1 的组合。窗口只取「最早可绑定日 → 今天」<b>且必须落在上方所选月份内</b>（月初 / 月末为界，选历史月份不会串到下个月）的第一段连续可绑日期，遇到已绑定日即截止。<b>金额受封顶约束：一张单 ≤ 单项封顶，同一骑手各类型合计 ≤ 合计封顶（含今天已登记），超了直接拦下不提交。</b><br>骑手范围跟页面左上角的站点选择走：想登记别的站点的人，先在上方勾上那个站点（或点「读全部站点」）。</div>
       </div>
     </div>
     <div class="deduct-preview-wrap">

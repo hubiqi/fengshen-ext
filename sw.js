@@ -11,8 +11,10 @@
 //      本文件只做消息路由，不承载更新业务逻辑。
 
 import { initUpdater, handleUpdateMessage } from "./updater.js";
+import { initResignAuto, handleResignMessage } from "./resign-bg.js";
 
 initUpdater();
+initResignAuto();   // v3.58.48：离职「超时自动审核」后台常驻（页面关了也会按开关执行）
 
 const REF = "https://a.ele.me/app/fnjp-gfe/pikipek-apps/aeolus/index.html?platform=fs";
 const RULE_ID = 91001;
@@ -277,6 +279,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     handleUpdateMessage(msg)
       .then(sendResponse)
       .catch((e) => sendResponse({ ok: false, error: String(e && e.message ? e.message : e) }));
+    return true;
+  }
+
+  if (msg.type === "RESIGN_AUTO_SYNC" || msg.type === "RESIGN_AUTO_NOW") {
+    handleResignMessage(msg).then(sendResponse);
     return true;
   }
 

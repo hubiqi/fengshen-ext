@@ -59,6 +59,8 @@ const API_KPI_DETAIL = XT + "xtop.performance.fs.opp.perfDetail.queryDetailList/
 const API_VIOLATION = XT + "xtop.lpd.quality.control.violation.violationOrderAeolusCenterApi.queryList/1.0";
 const API_ORDER_DETAIL = XT + "xtop.lpd.matrix.intervention.shippingOrderQuery.getOrderDetail/1.0";
 const API_ORDER_ABNORMAL = XT + "xtop.lpd.cs.delivery.abnormality.query.queryorderabnormalityinfo/1.0";
+// v3.58.50：违规单的申诉详情（申诉进度 / 原因 / 说明 / 图片）
+const API_APPEAL_DETAIL = XT + "xtop.lpd.quality.control.appeal.appealOrderAeolusCenterApi.queryAppealOrderDetail/1.0";
 
 const ATT_SEG_DAYS = 7;        // 出勤明细接口硬限制：单次最多导出 7 天
 const KPI_PAGE_SIZE = 100;     // 实测 pageSize > 100 接口返回空数据
@@ -66,13 +68,15 @@ const KPI_MAX_PAGES = 10;      // 每类问题订单最多 10 页 = 1000 单
 const VIOL_SEG_DAYS = 2;       // 违规处罚接口硬限制：单次查询 ≤ 2 天
 const VIOL_BATCH = 50;         // 已停用：改为一次性回查，失败对半拆分（保留常量兼容旧测试）
 const KPI_TID_MAX_PAGES = 50;  // 整包回查最多 50 页（pageSize=100，即 5000 单）
+const KPI_TID_CHUNK = 300;     // v3.58.44：一次请求最多带 300 个运单号
+const KPI_TID_LOOKBACK_DAYS = 75; // v3.58.42：按运单号回查的日期窗口向前回看天数（差评/索赔终态可能晚于完单日 1~2 个月）
 const KPI_RECENT_DAYS = 7;     // 违规明细有延迟，近 7 天用考核明细兜底
 const VIOL_MAX_PAGES = 6;      // 每个 2 天段最多翻 6 页
 const MONTHS_BACK = 11;        // 当前月 + 往前 11 个月
 const LS_MONTH = "wb_ql_month";
 const LS_RANGE = "wb_ql_range";
 
-// v3.57.17：旧 4 个 Radio 筛选已停用 —— 坏单统一走「本月违规处罚 → 去申诉成功 / 超时
+// v3.57.17：旧 4 个 Radio 筛选已停用 —— 坏单统一走「本月违规处罚（跳过超时）
 // → 运单号批量回查考核明细」。坏单 6 个标签与运力模块 KPI_COLS 同一套。
 const KPI_FILTERS = [
   { is_lgt_duty_incompleted_order: "1" },
@@ -271,7 +275,22 @@ function monthSegments(month) {
 }
 
 // ---------------------------------------------------------------- 网络层（与运力模块同款）
-const SHARE_LS = "wb_wf_raw_v6_";     // 与运力模块同源共享的整月原始明细缓存（v6 起高笔单与物流责双标签并存）
+const SHARE_LS = "wb_wf_raw_v8_";     // 与运力模块同源共享的整月原始明细缓存（v8 起 recs 用紧凑数组，避免 5MB 配额写不进去）
+/** v3.58.43：整月出勤 3.7 万行，对象格式 JSON 5.3MB 超过 localStorage 配额（写入静默失败）。
+ *  改成「字段定序数组」后约 2.9MB，能稳定写进缓存。 */
+const SHARE_REC_KEYS = ["rid", "name", "teamId", "siteName", "day", "per", "ok", "orders", "online"];
+function packRecs(recs) {
+  return (recs || []).map((r) => Array.isArray(r) ? r
+    : SHARE_REC_KEYS.map((k) => (r[k] === undefined ? null : r[k])));
+}
+function unpackRecs(recs) {
+  return (recs || []).map((a) => {
+    if (!Array.isArray(a)) return a;
+    const o = {};
+    for (let i = 0; i < SHARE_REC_KEYS.length; i++) o[SHARE_REC_KEYS[i]] = a[i];
+    return o;
+  });
+}
 const ALLDAY_LS = "wb_ql_allday_v1";            // v3.48.0：全天班次达标标准（本机记忆、可编辑）
 const ALLDAY_DEFAULT = { orders: 18, hours: 6 };// 默认：完单量 ≥ 18 单 且 有效在线时长 ≥ 6 小时
 function loadAllDayCfg() {
@@ -325,6 +344,8 @@ const state = {
   recs: [], attErr: "",
   orders: [], kpiErr: "",
   violMap: new Map(),         // v3.49.0：申诉/违规明细运单 → 仅元信息（不产生坏单标签）
+  violList: [],               // v3.58.49：申诉明细逐条违规单（违规单号 / 类型 / 申诉状态 / 原因），供「违规单」视图
+  violLoaded: false, violLoading: false,   // 共享缓存路径下按需拉取（点「违规单」才取）
   allDay: loadAllDayCfg(),    // v3.48.0：全天班次达标标准（可编辑）
   riderStats: null,           // v3.52.0：骑手维度过滤统计（共 N 名 / 显示 M 名 / 隐藏 X 名）
   t0AllDay: (() => { try { return localStorage.getItem("wb_ql_t0_allday") === "on"; }
@@ -335,22 +356,43 @@ const state = {
 function readShared(month) {
   try {
     const raw = JSON.parse(localStorage.getItem(SHARE_LS + month) || "null");
-    if (!raw || raw.v !== 6 || raw.month !== month) return null;
+    if (!raw || raw.v !== 8 || raw.month !== month) return null;
     if (raw.complete === false) return null;      // 半份数据不复用
     if (!Array.isArray(raw.recs) || !Array.isArray(raw.orders)) return null;
     if (!raw.recs.length && !raw.orders.length) return null;
     if (!raw.ts || Date.now() - raw.ts > 12 * 3600 * 1000) return null;   // 12 小时内有效
+    raw.recs = unpackRecs(raw.recs);
     return raw;
   } catch (e) { return null; }
 }
-function writeShared(month, teams, recs, orders) {
+/** v3.58.43：清掉旧版本遗留的整月缓存（wb_wf_raw_v1_/v2_ …）。
+ *  旧 key 每份 2MB+，叠加后把 localStorage 撑满，新缓存写入静默失败，
+ *  「复用运力整月明细」这条零请求快路径永远命中不了。 */
+function purgeStaleShared() {
   try {
-    localStorage.setItem(SHARE_LS + month, JSON.stringify({
-      v: 6, month, ts: Date.now(),
-      teams: (teams || []).map((t) => ({ id: String(t.id), name: String(t.name || "") })),
-      recs: recs || [], orders: orders || []
-    }));
-  } catch (e) { /* 配额不足不影响出表 */ }
+    const del = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (/^wb_wf_raw_v\d+_/.test(k) && !k.startsWith(SHARE_LS)) del.push(k);
+    }
+    for (const k of del) localStorage.removeItem(k);
+    return del.length;
+  } catch (e) { return 0; }
+}
+function writeShared(month, teams, recs, orders) {
+  const payload = JSON.stringify({
+    v: 8, month, ts: Date.now(),
+    teams: (teams || []).map((t) => ({ id: String(t.id), name: String(t.name || "") })),
+    recs: packRecs(recs), orders: orders || []
+  });
+  try {
+    localStorage.setItem(SHARE_LS + month, payload);
+  } catch (e) {
+    // 配额不足：先清旧版本缓存再试一次
+    try {
+      if (purgeStaleShared()) localStorage.setItem(SHARE_LS + month, payload);
+    } catch (e2) { /* 仍失败不影响出表 */ }
+  }
 }
 function extMsg(msg) {
   return new Promise((resolve) => {
@@ -600,6 +642,8 @@ function violationMeta(x) {
   const ti = String((x && x.teamInfo) || "").split("-");
   return {
     tid, day,
+    vid: String((x && x.violationOrderId) || ""),        // 违规单号（申诉详情里的「违规单号」）
+    time: String((x && x.violationTime) || ""),          // 违规时间（YYYY-MM-DDTHH:mm:ss）
     rid: normId(ki[0] || ""), rname: ki.slice(1).join("-"),
     teamId: normId(ti[0] || ""), siteName: ti.slice(1).join("-"),
     category: String((x && x.violationCategory) || "").toUpperCase(),
@@ -696,7 +740,9 @@ function parseBadRows(j, seen) {
       negative: val(iF[2]) === "是" ? 1 : 0,
       early,
       // 索赔单全量，排除提前点索赔（已计提前点，不重复）
-      claim: val(iF[4]) === "是" && !early ? 1 : 0,
+      // v3.58.44：索赔按「是否索赔单」原值统计，不再扣掉提前点索赔 ——
+      // 与 KPI 明细列口径一致（用户核对：11 月索赔 79 = 62 + 17 单同时命中提前点）。
+      claim: val(iF[4]) === "是" ? 1 : 0,
       high
     };
     const prev = seen.get(tid);
@@ -725,6 +771,7 @@ async function loadViolationTrackingIds(b) {
   state.violOvertime = 0;
   state.violMap = new Map();
   state.violExcluded = new Set();
+  const violList = [];        // v3.58.49：逐条违规单（含超时），供「违规单」视图与导出
   for (let d = 1; d <= b.maxDay; d += VIOL_SEG_DAYS) {
     const segEnd = Math.min(d + VIOL_SEG_DAYS - 1, b.maxDay);
     const start = new Date(b.y, b.m - 1, d, 0, 0, 0).getTime();
@@ -742,8 +789,9 @@ async function loadViolationTrackingIds(b) {
         state.violTotal += 1;
         const v = violationMeta(x);
         if (!v) continue;
-        if (v.appeal === 30) { state.violAppealPass += 1; state.violExcluded.add(v.tid); continue; }   // 申诉成功
-        if (v.category === "OVERTIME") { state.violOvertime += 1; state.violExcluded.add(v.tid); continue; } // 超时
+        violList.push(v);        // 违规单视图要全量（含超时、含申诉成功，明细里标状态）
+        if (v.appeal === 30) state.violAppealPass += 1;   // v3.58.44：只计数，不再整单剔除（KPI 列已反映申诉结果）
+        if (v.category === "OVERTIME") { state.violOvertime += 1; continue; }   // 超时类不会产生坏单标签，跳过即可
         tids.add(v.tid);
         if (v.category === "CLAIM") claimTids.add(v.tid);
         const prev = state.violMap.get(v.tid);
@@ -765,19 +813,26 @@ async function loadViolationTrackingIds(b) {
     if (d + VIOL_SEG_DAYS <= b.maxDay) await sleep(400);   // 段间限速，避免触发「请求太频繁」
   }
   state.violClaimCount = claimTids.size;
+  // 区间跨月时 loadBadOrders 会按月调用本函数，这里累加（loadAll 开头会清空）
+  state.violList = state.violList.concat(violList);
+  state.violLoaded = true;
   return [...tids];
 }
-/** 一次性提交全部运单号，结果分页合并；失败自动对半拆分。 */
-async function kpiQueryBadTids(tids, seen) {
+/** 一次性提交全部运单号，结果分页合并；失败自动对半拆分。
+ *  v3.58.42：必须带 ds —— 实测不带 ds 时接口默认只查「今天」，历史运单全部返回 0 行
+ *  （坏单整月为 0 的根因）。ds 由调用方给出跨月回看窗口。 */
+async function kpiQueryBadTids(tids, seen, ds) {
+  const base = { trackingId: tids.join(",") };
+  if (ds) base.ds = ds;
   for (let page = 1; page <= KPI_TID_MAX_PAGES; page++) {
+    // v3.58.44：KPI 回查限流很敏感，重试 5 次再放弃（避免少 1~2 单）
     const j = await requestRL(API_KPI_DETAIL, "POST", {
       params: { request: {
-        // 按运单号回查不带 ds —— 索赔 / 投诉可能跨月
-        queryParam: { trackingId: tids.join(",") },
+        queryParam: base,
         planType: "UPLUS_AGENCY", tabCode: "TRACK_UB",
         pageIndex: page, pageSize: KPI_PAGE_SIZE
       } }
-    });
+    }, 5);
     const d = (j && j.result && j.result.data) || {};
     const list = Array.isArray(d.data) ? d.data : [];
     parseBadRows(j, seen);
@@ -785,21 +840,50 @@ async function kpiQueryBadTids(tids, seen) {
     await sleep(120);
   }
 }
-async function kpiQueryAllBadTids(tids, seen) {
+async function kpiQueryAllBadTids(tids, seen, ds) {
+  // v3.58.44：运单号改为按 300 个一组提交 —— 不再整单剔除后候选单从 ~425 涨到 ~900，
+  // 一次拼接 900 个 id 容易触发接口限流 / 静默截断，分组后结果更稳。
+  if (tids.length > KPI_TID_CHUNK) {
+    let firstErr = "";
+    for (let i = 0; i < tids.length; i += KPI_TID_CHUNK) {
+      const err = await kpiQueryAllBadTids(tids.slice(i, i + KPI_TID_CHUNK), seen, ds);
+      firstErr = firstErr || err;
+      await sleep(500);
+    }
+    return firstErr;
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
-    try { await kpiQueryBadTids(tids, seen); return ""; }
+    try { await kpiQueryBadTids(tids, seen, ds); return ""; }
     catch (e) {
       const msg = String((e && e.message) || e);
       const transient = /频繁|TOO_FREQUENT|303|HTTP 5\d\d|Failed to fetch|network|timeout|超时/i.test(msg);
       if (transient && attempt === 0) { await sleep(1000); continue; }
       if (tids.length <= 1) return msg;
       const mid = Math.floor(tids.length / 2);
-      const e1 = await kpiQueryAllBadTids(tids.slice(0, mid), seen);
-      const e2 = await kpiQueryAllBadTids(tids.slice(mid), seen);
+      const e1 = await kpiQueryAllBadTids(tids.slice(0, mid), seen, ds);
+      const e2 = await kpiQueryAllBadTids(tids.slice(mid), seen, ds);
       return e1 || e2;
     }
   }
   return "";
+}
+/** v3.58.41：跨月坏单 —— 运单上月完成、违规本月才判定（差评/投诉/索赔终态晚于完单日）。
+ *  本月矩阵按「违规日期」计入，否则按完单日过滤会整单丢失；原完单日保留在 orderDay 供明细展示。 */
+function reattributeCrossMonth(orders, b) {
+  const firstStr = `${b.y}-${padDay(b.m)}-01`;
+  const lastStr = `${b.y}-${padDay(b.m)}-${padDay(b.lastDay)}`;
+  const inMonth = (d) => d && d >= firstStr && d <= lastStr;
+  let moved = 0;
+  for (const o of orders) {
+    const v = state.violMap && state.violMap.get(o.tid);
+    const vd = v && v.day;
+    if (!vd || inMonth(o.day) || !inMonth(vd)) continue;
+    o.orderDay = o.orderDay || o.day;
+    o.day = vd;
+    o.crossMonth = true;
+    moved++;
+  }
+  return moved;
 }
 /** 近 7 天兜底：直接用 4 类问题订单筛选扫考核明细（不跨本月）。 */
 async function loadKpiRecentBad(b, seen) {
@@ -835,13 +919,15 @@ async function loadBadOrders(month, onStep) {
   state.violMap = new Map();
   // v3.57.17：坏单唯一入口 = 本月违规处罚（去申诉成功 / 去超时）→ 考核运单确认，
   // 不再额外跑 4 个 Radio 筛选，避免把已申诉成功或超时单混进来。
-  setProgress(55, "坏单：本月违规处罚拉取中（剔除申诉成功 / 超时）…");
+  setProgress(55, "坏单：本月违规处罚拉取中（跳过超时类）…");
   // 与运力模块同款补全：4 个 Radio 筛选漏普通差评 / 投诉 / 索赔，用申诉明细运单号并集补齐
   try {
     const tids = await loadViolationTrackingIds(b);
     if (tids.length) {
+      // v3.58.42：回查窗口向前回看，覆盖「上月完单、本月才判违规」的坏单
+      const lookDs = [b.start - KPI_TID_LOOKBACK_DAYS * 86400000, b.end];
       setProgress(80, `坏单：违规运单号回查（整包 ${tids.length} 单）…`);
-      const err = await kpiQueryAllBadTids(tids, seen);
+      const err = await kpiQueryAllBadTids(tids, seen, lookDs);
       if (err) console.warn("[viol] 运单回查部分失败:", err);
       setProgress(84, `坏单：违规运单号回查完成（${tids.length} 单）`);
     }
@@ -858,9 +944,8 @@ async function loadBadOrders(month, onStep) {
     } catch (e) {
       console.warn("[viol] 近 7 天兜底失败:", e && e.message);
     }
-    if (state.violExcluded && state.violExcluded.size) {
-      for (const tid of state.violExcluded) seen.delete(tid);
-    }
+    // v3.58.44：不再按「申诉成功 / 超时」整单剔除 —— 考核运单明细的 6 个标签列
+    // 已经是申诉后的最终结果，整单删会把同单其它成立的标签（尤其索赔）一起删掉。
   } catch (e) {
     console.warn("[viol] 坏单补全失败（不影响 Radio 筛选结果）:", e && e.message);
   }
@@ -871,6 +956,8 @@ async function loadBadOrders(month, onStep) {
   // 申诉 / 违规明细只提供运单号用于回查匹配；命中但 4 列全「否」的单不计坏单
   // （v3.47.0 曾把违规分类当独立标签，导致 149 个成立单被计入、坏单虚高）。
   const vm = applyViolationMeta(seen);
+  const crossMoved = reattributeCrossMonth([...seen.values()], b);
+  if (crossMoved) setProgress(87, `跨月坏单：${crossMoved} 单按违规日期计入本月`);
   const dropped = keepKpiTagged(seen);
   if (vm.filled || dropped)
     setProgress(88, `按考核明细标签定稿：${vm.filled} 单补元信息 / ${dropped} 单无标签剔除`);
@@ -931,6 +1018,8 @@ async function loadAll(force) {
   state.fromShared = false;
   state.teamErr = state.attErr = state.kpiErr = "";
   state.recs = []; state.orders = []; state.liveUsed = false;
+  state.violList = []; state.violLoaded = false;   // v3.58.49：违规单视图数据（整月重拉时清空）
+  const subEl = $("sub"); if (subEl) subEl.textContent = "";   // 清掉 HTML 里的初始提示，避免一直挂着「正在读取登录态」
   state.t0Raw = []; state.t0Info = null; state.t0Err = "";   // v3.53.0：切月不残留 T0 快照
 
   // v3.46.0：运力模块已把整月原始明细写进同源缓存 —— 质量运营直接复用，零重复请求。
@@ -942,6 +1031,7 @@ async function loadAll(force) {
     state.teams = shared.teams || [];
     state.recs = settledRecs(shared.recs || [], fullMonth);
     state.orders = (shared.orders || []).filter((o) => o.day && hasKpiTag(o));
+    state.claimConfirmed = state.orders.filter((o) => o.claim).length;   // 复用缓存时也把索赔确认数算出来
     state.fromShared = true;
     if (!state.teams.length) { try { state.teams = await loadTeams(); } catch (e) { /* 站点名映射降级 */ } }
     // v3.53.0：缓存只含 T+1 历史明细，当天 T0 另拉一次实时快照（出勤达成口径）
@@ -949,6 +1039,7 @@ async function loadAll(force) {
     if (gen !== state.gen) { state.loading = false; return; }
     setProgress(null);
     renderAll();
+    if (state.view === "viol" && !state.violLoaded) loadViolationsOnly();
     const at = new Date(shared.ts).toTimeString().slice(0, 5);
     showNotice(`已复用运力模块 ${fullMonth} 的整月明细（${at} 取数）：出勤 ${state.recs.length} 行 / 坏单 ${state.orders.length} 单；当天 T0 按出勤达成口径单独取数。需要最新数据点「立即刷新」强制重拉。`, "blue");
     setStatus(`复用运力模块 · ${at}`);
@@ -1016,6 +1107,7 @@ async function loadAll(force) {
   setStatus(`取数完成 ${new Date().toTimeString().slice(0, 5)}${state.via === "bridge" ? " · 静默桥接" : ""}`);
   $("btn-refresh").disabled = false;
   state.loading = false;
+  if (state.view === "viol" && !state.violLoaded) loadViolationsOnly();
 }
 
 // ---------------------------------------------------------------- 矩阵聚合（行 = 骑手，列 = 日期）
@@ -1037,6 +1129,11 @@ function entityRows() {
       if (!m.has(a)) m.set(a, new Set());
       m.get(a).add(normId(o.teamId) || a);
     }
+    for (const v of state.violList) {
+      const a = areaOf(v.teamId, v.siteName);
+      if (!m.has(a)) m.set(a, new Set());
+      m.get(a).add(normId(v.teamId) || a);
+    }
     return [...m.entries()].map(([a, sites]) =>
       ({ key: "A|" + a, name: a, sub: `${sites.size} 个站点` }))
       .sort((x, y) => x.name.localeCompare(y.name, "zh-CN"));
@@ -1048,6 +1145,9 @@ function entityRows() {
     for (const o of state.orders) {
       if (!hasKpiTag(o)) continue;
       m.set(normId(o.teamId) || normId(o.siteName), str(o.siteName));
+    }
+    for (const v of state.violList) {
+      m.set(normId(v.teamId) || normId(v.siteName), str(v.siteName));
     }
     return [...m.entries()].map(([tid, sn]) =>
       ({ key: "S|" + tid, name: sn || names[tid] || ("站点 " + tid),
@@ -1061,17 +1161,20 @@ function entityRows() {
   // 汇总口径与矩阵行末「本月合计」完全一致：炸班 = recOk()===0 的班次数（全天走自定义标准），
   // 坏单 = 6 个标签数之和（一个订单命中多个标签各计一次）。
   const infos = riderInfoMap();
-  const shiftTotal = new Map(), badTotal = new Map();
+  const shiftTotal = new Map(), badTotal = new Map(), violTotal = new Map();
   const inc = (m, rid, n) => { const k = normId(rid); if (k) m.set(k, (m.get(k) || 0) + n); };
   for (const r of state.recs) if (recOk(r) === 0) inc(shiftTotal, r.rid, 1);
   for (const o of state.orders) {
     const n = (o.lgt || 0) + (o.complain || 0) + (o.negative || 0) + (o.early || 0);
     if (n) inc(badTotal, o.rid, n);
   }
+  for (const v of state.violList) inc(violTotal, v.rid, 1);   // v3.58.49：违规单视图
   const viewShift = state.view === "shift";
+  const viewViol = state.view === "viol";
   const all = [...infos.values()];
-  const list = all.filter((r) =>
-    (viewShift ? (shiftTotal.get(r.rid) || 0) : (badTotal.get(r.rid) || 0)) > 0);
+  const list = all.filter((r) => viewViol
+    ? (violTotal.get(r.rid) || 0) > 0
+    : (viewShift ? (shiftTotal.get(r.rid) || 0) : (badTotal.get(r.rid) || 0)) > 0);
   // 过滤效果可见化：标题显示「共 N 名 / 显示 M 名 / 隐藏 X 名」
   state.riderStats = {
     total: all.length, shown: list.length, hidden: all.length - list.length, view: state.view
@@ -1080,18 +1183,20 @@ function entityRows() {
   list.sort((a, b) => {
     const as = shiftTotal.get(a.rid) || 0, bs = shiftTotal.get(b.rid) || 0;
     const ab = badTotal.get(a.rid) || 0, bb = badTotal.get(b.rid) || 0;
-    const primary = viewShift ? bs - as : bb - ab;
+    const av = violTotal.get(a.rid) || 0, bv = violTotal.get(b.rid) || 0;
+    const primary = viewViol ? bv - av : (viewShift ? bs - as : bb - ab);
     if (primary) return primary;
-    const secondary = viewShift ? bb - ab : bs - as;
+    const secondary = viewViol ? bb - ab : (viewShift ? bb - ab : bs - as);
     if (secondary) return secondary;
     return String(a.name || a.rid).localeCompare(String(b.name || b.rid), "zh-CN");
   });
   return list.map((r) => {
     const site = r.siteName || r.area || "";
     const sf = shiftTotal.get(r.rid) || 0, bd = badTotal.get(r.rid) || 0;
+    const vd = violTotal.get(r.rid) || 0;
     return {
       key: "R|" + r.rid, name: r.name || r.rid,
-      sub: (site ? site + " · " : "") + `整月炸班 ${sf} / 坏单 ${bd}`
+      sub: (site ? site + " · " : "") + `整月炸班 ${sf} / 坏单 ${bd} / 违规单 ${vd}`
     };
   });
 }
@@ -1117,6 +1222,17 @@ function riderInfoMap() {
     if (o.rname && !r.name) r.name = o.rname;
     if (!r.sites.size) {
       const key = normId(o.teamId) + "\u0001" + str(o.siteName);
+      r.sites.set(key, (r.sites.get(key) || 0) + 1);
+    }
+  }
+  // v3.58.49：违规单里出现、但本月没有排班/坏单的骑手也要有行
+  for (const v of state.violList) {
+    const rid = normId(v.rid);
+    if (!rid || rid === "0") continue;
+    const r = riderOf(rid);
+    if (v.rname && !r.name) r.name = v.rname;
+    if (!r.sites.size) {
+      const key = normId(v.teamId) + "\u0001" + str(v.siteName);
       r.sites.set(key, (r.sites.get(key) || 0) + 1);
     }
   }
@@ -1172,6 +1288,185 @@ function badMatrix() {
   return cells;
 }
 
+// ---------------------------------------------------------------- 违规单（申诉明细）视图 v3.58.49
+/** 违规分类 → 中文（单元格按分类分组显示）。 */
+const VIOL_CATS = [["OVERTIME", "超时"], ["CANCEL", "物流责"], ["COMPLAIN", "投诉"], ["BAD_REVIEW", "差评"], ["CLAIM", "索赔"]];
+const violCatName = (c) => (VIOL_CATS.find(([k]) => k === c) || [c, c || "其它"])[1];
+/** 申诉状态（风神「违规处罚 → 申诉状态」下拉的真实取值）：
+ *  -1 不可申诉 / 10 待申诉 / 20 申诉中 / 30 申诉成功 / 40 申诉失败 / 50 申诉过期。 */
+function violAppealName(v) {
+  const n = num(v);
+  if (n === -1) return "不可申诉";
+  if (n === 10) return "待申诉";
+  if (n === 20) return "申诉中";
+  if (n === 30) return "申诉成功";
+  if (n === 40) return "申诉失败";
+  if (n === 50) return "申诉过期";
+  return n ? `状态${n}` : "未申诉";
+}
+/** 违规单矩阵：Map(实体 key -> Map(日期 -> {n, cats, list}))。按违规时间归日。 */
+function violMatrix() {
+  const cells = new Map();
+  for (const v of state.violList) {
+    if (!v.day) continue;
+    const ek = entityKeyOf(v);
+    let m = cells.get(ek);
+    if (!m) cells.set(ek, m = new Map());
+    let c = m.get(v.day);
+    if (!c) m.set(v.day, c = { n: 0, cats: {}, list: [] });
+    c.n++;
+    if (v.category) c.cats[v.category] = (c.cats[v.category] || 0) + 1;
+    c.list.push(v);
+  }
+  return cells;
+}
+/** 违规单单元格：按分类显示「超时*N」等（红字），点击看逐条违规单。 */
+function violCellHtml(c) {
+  if (!c) return "";
+  let html = "";
+  for (const [k, name] of VIOL_CATS) if (c.cats[k]) html += `<span class="qf">${esc(name)}*${c.cats[k]}</span>`;
+  for (const k of Object.keys(c.cats)) {
+    if (!VIOL_CATS.some(([x]) => x === k)) html += `<span class="qf">${esc(k)}*${c.cats[k]}</span>`;
+  }
+  return html;
+}
+/** 某行某天（或整段）的违规单明细。 */
+function violPop(month, key, day) {
+  const list = state.violList
+    .filter((v) => entityKeyOf(v) === key && (!day || v.day === day))
+    .sort((a, b) => String(b.time).localeCompare(String(a.time)));
+  if (!list.length) { openPop(`${day} 违规单明细`, '<div class="ql-pop-empty">该日无违规单记录</div>'); return; }
+  const row = lastRows.find((r) => r.key === key);
+  const name = row ? row.name : dimNameCn();
+  const showRider = state.dim !== "rider";
+  const showSite = state.dim === "agency" || state.dim === "area";
+  let html = '<table><thead><tr><th class="nw">日期</th><th class="lft nw">违规单号</th><th class="lft">运单号</th>';
+  if (showRider) html += '<th class="nw">骑手</th>';
+  if (showSite) html += "<th>站点</th>";
+  html += '<th class="nw">违规分类</th><th class="nw">申诉状态</th><th class="lft">违规原因</th></tr></thead><tbody>';
+  for (const v of list) {
+    html += `<tr><td class="nw">${esc(v.day || "—")}</td>` +
+      `<td class="lft nw">` +
+      (v.vid
+        ? `<button type="button" class="ql-order-link" data-appeal-vid="${esc(v.vid)}" data-appeal-tid="${esc(v.tid)}" title="查看申诉详情">${esc(v.vid)}</button>`
+        : "—") + `</td>` +
+      `<td class="lft">` +
+      `<button type="button" class="ql-order-link" data-order-tid="${esc(v.tid)}" ` +
+      `data-order-team="${esc(v.teamId || "")}" title="点击查看运单详情">${esc(v.tid || "—")}</button></td>`;
+    if (showRider) html += `<td class="nw">${esc(v.rname || v.rid || "—")}</td>`;
+    if (showSite) html += `<td>${esc(v.siteName || areaOf(v.teamId, v.siteName))}</td>`;
+    html += `<td class="nw">${esc(violCatName(v.category))}</td><td class="nw">${esc(violAppealName(v.appeal))}</td>` +
+      `<td class="lft ql-reason">${esc(v.reason || "—")}</td></tr>`;
+  }
+  html += "</tbody></table>";
+  const cats = {};
+  for (const v of list) cats[v.category || "其它"] = (cats[v.category || "其它"] || 0) + 1;
+  const catTxt = Object.entries(cats).map(([k, n]) => `${violCatName(k)} ${n}`).join(" / ");
+  openPop(`${name} · ${day || "整月"} 违规单明细 · ${list.length} 单`, html +
+    `<div class="ql-pop-note">分类：${esc(catTxt)}。违规单号 / 申诉状态 / 原因取「违规处罚 · 申诉明细」；` +
+    `点<b>违规单号</b>看申诉详情（申诉进度 / 原因 / 说明 / 图片），点运单号看运单详情；整月明细可在工具条「导出 CSV」导出。</div>`);
+}
+/** 生成违规单明细 CSV 文本（纯函数，便于离线核对）。 */
+function buildViolCsv() {
+  const rows = state.violList
+    .filter((v) => v.day && v.day >= state.start && v.day <= state.end)
+    .sort((a, b) => String(a.day).localeCompare(String(b.day)) || String(a.time).localeCompare(String(b.time)));
+  const head = ["日期", "违规时间", "违规单号", "运单号", "骑手ID", "骑手姓名", "站点ID", "站点名称", "违规分类", "申诉状态", "违规原因"];
+  const esc2 = (v) => {
+    const t = String(v == null ? "" : v);
+    return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  const lines = [head.join(",")];
+  for (const v of rows) {
+    lines.push([v.day, v.time, v.vid, v.tid, v.rid, v.rname, v.teamId, v.siteName,
+      violCatName(v.category), violAppealName(v.appeal), v.reason].map(esc2).join(","));
+  }
+  return { text: lines.join("\r\n"), rows: rows.length };
+}
+/** v3.58.50：违规单 → 申诉详情（对齐平台「查看申诉详情」弹层）。 */
+const FAILED_APPEAL_TYPE = { 1001: "超时送达", 1005: "违规送达" };
+function appealDetailHtml(d) {
+  if (!d || typeof d !== "object") return '<div class="ql-order-error">没有取到申诉详情</div>';
+  const rows = [];
+  const row = (k, v) => {
+    const t = (v == null || v === "") ? "—" : String(v);
+    rows.push(`<tr><th>${esc(k)}</th><td>${esc(t)}</td></tr>`);
+  };
+  row("申诉进度", d.appealStatusName || (d.appealStatus != null ? `状态${d.appealStatus}` : "—"));
+  row("违规单号", d.violationOrderId);
+  row("运单号", d.trackingId);
+  row("违规类型", FAILED_APPEAL_TYPE[num(d.violationType)] || (d.violationType != null ? `类型${d.violationType}` : "—"));
+  row("违规原因", d.violationReason);
+  row("申诉原因", d.appealReasonName || d.appealReason);
+  row("申诉说明", d.appealRemark);
+  row("驳回原因", d.refuseReason);
+  const imgs = (Array.isArray(d.fileHashList) ? d.fileHashList : [])
+    .map((u) => String(u || "").replace(/^http:/i, "https:"))
+    .filter(Boolean);
+  rows.push(`<tr><th>申诉图片</th><td class="lft">${imgs.length
+    ? imgs.map((u) => mediaThumb(u, "image")).join(" ")
+    : "未上传"}</td></tr>`);
+  return `<table class="ql-appeal-tbl">${rows.join("")}</table>` +
+    '<div class="ql-pop-note">数据取「申诉管理 → 违规处罚 → 查看申诉详情」同一接口；图片点击可看大图。</div>';
+}
+async function openAppealDetail(vid, tid) {
+  const mask = $("ql-appeal-mask"), body = $("ql-appeal-body"), title = $("ql-appeal-title");
+  if (!mask || !body) return;
+  if (title) title.textContent = `申诉详情 · ${vid || ""}`;
+  body.innerHTML = '<div class="ql-order-loading">正在获取申诉详情…</div>';
+  mask.hidden = false;
+  try {
+    const j = await request(API_APPEAL_DETAIL, "POST", { params: { request: {
+      violationOrderId: num(vid) || vid, trackingId: String(tid || "")
+    } } });
+    const d = (j && j.result && j.result.data) || null;
+    if (!d) throw new Error((j && j.result && (j.result.msg || j.result.message)) || "接口没有返回申诉详情");
+    body.innerHTML = appealDetailHtml(d);
+  } catch (e) {
+    body.innerHTML = `<div class="ql-order-error">获取申诉详情失败：${esc(String((e && e.message) || e))}</div>`;
+  }
+}
+function closeAppealDetail() { const m = $("ql-appeal-mask"); if (m) m.hidden = true; }
+
+/** 导出当前日期范围内的违规单明细 CSV。 */
+function exportViolCsv() {
+  if (!state.violList.length) {
+    showNotice(state.violLoading ? "违规单明细还在读取中，稍后再导出。" : "当前没有可导出的违规单，先点「违规单」视图加载明细。", "blue");
+    return;
+  }
+  const built = buildViolCsv();
+  if (!built.rows) { showNotice("当前日期范围内没有违规单。", "blue"); return; }
+  const blob = new Blob(["\ufeff" + built.text], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `质量运营_违规单_${state.start}_${state.end}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 300000);
+  showNotice(`已导出 ${built.rows} 条违规单明细（${state.start} ~ ${state.end}）。`, "blue");
+}
+/** 共享缓存路径下没有拉申诉明细：点「违规单」时按需补一次。 */
+async function loadViolationsOnly() {
+  if (state.violLoading) return;
+  state.violLoading = true;
+  state.violList = [];
+  showNotice("正在读取违规单（申诉明细，按 2 天分段）…", "blue");
+  setProgress(20, "违规单：申诉明细拉取中…");
+  try {
+    for (const m of rangeMonthList(state.start, state.end)) {
+      await loadViolationTrackingIds(monthBounds(m));
+    }
+    state.violLoaded = true;
+    showNotice("");   // 读完后收掉「正在读取违规单…」
+  } catch (e) {
+    showNotice("违规单明细读取失败：" + String((e && e.message) || e) + "，可点「立即刷新」重试。");
+  } finally {
+    state.violLoading = false;
+    setProgress(null);
+    renderAll();
+  }
+}
+
 // ---------------------------------------------------------------- 渲染
 /** 炸班次单元格：只显示炸掉的班次（红，一行一个，含全天按系统标记）；
  *  同一班次炸的人数 > 1 时显示「班次*n」（人数降序）；空白 = 全部达成或无排班；
@@ -1196,7 +1491,7 @@ function badCellHtml(c) {
 }
 /** v3.52.0：标题里显示骑手维度的过滤统计，让「只显示问题骑手」可见可核对。 */
 function titleHtml(days) {
-  const viewName = state.view === "shift" ? "炸班次" : "坏单";
+  const viewName = state.view === "shift" ? "炸班次" : (state.view === "viol" ? "违规单" : "坏单");
   const dimName = { agency: "整商", area: "商圈片", site: "站点", rider: "骑手" }[state.dim];
   const rs = state.dim === "rider" ? state.riderStats : null;
   const span = `${state.start} ~ ${state.end}`;
@@ -1204,6 +1499,7 @@ function titleHtml(days) {
   return `${esc(viewName)}矩阵 · <b>${esc(dimName)}</b>` +
     ` <span class="ql-sub">${esc(span)}（${int(days.length)} 天）· ${esc(dimName)}维度` +
     ` · 出勤明细 ${state.recs.length} 行 · 坏单 ${state.orders.length} 单` +
+    (state.view === "viol" ? ` · 违规单 ${state.violLoading ? "读取中…" : int(state.violList.length) + " 单"}` : "") +
     (state.view === "shift" ? ` · 全天标准 ${esc(allDayLabel())}` : "") +
     (t0in && state.t0Info && state.view === "shift"
       ? ` · <b class="ql-stat">T0 已结束 ${state.t0Info.ended} 班 / 进行中 ${state.t0Info.ongoing} 班 · 全天${state.t0Info.allDay ? "开" : "关"}</b>` : "") +
@@ -1216,7 +1512,7 @@ function renderAll() {
   const preRows = state.dim === "rider" ? entityRows() : null;
   $("ql-title").innerHTML = titleHtml(days);
   const wrap = $("matrix-wrap");
-  if (!state.recs.length && !state.orders.length) {
+  if (!state.recs.length && !state.orders.length && !state.violList.length) {
     wrap.innerHTML = `<div class="ql-pop-empty">${esc(state.attErr || state.kpiErr || state.teamErr || "所选区间暂无数据")}</div>`;
     renderFoot();
     return;
@@ -1226,9 +1522,10 @@ function renderAll() {
   renderFoot();
 }
 /** 单元格的汇总数量：炸班次 = 炸掉的班次数；坏单 = 各类型标签数之和。 */
-function cellCount(c, isShift) {
+function cellCount(c, view) {
   if (!c) return 0;
-  if (isShift) { let n = 0; for (const v of c.fails.values()) n += v; return n; }
+  if (view === "shift") { let n = 0; for (const v of c.fails.values()) n += v; return n; }
+  if (view === "viol") return c.n || 0;
   return BAD_COLS.reduce((n, [k]) => n + (c[k] || 0), 0);
 }
 /** 行主体随维度变化的日期矩阵：行 = 行实体（首列冻结），列 = 本月日期 + 本月合计；
@@ -1237,10 +1534,12 @@ let lastRows = [];          // 供点击弹层按行键查行名
 function renderMatrixTable(wrap, days, preRows) {
   const rows = preRows || entityRows();
   lastRows = rows;
-  const mat = state.view === "shift" ? shiftMatrix() : badMatrix();
   const isShift = state.view === "shift";
+  const isViol = state.view === "viol";
+  const mat = isShift ? shiftMatrix() : (isViol ? violMatrix() : badMatrix());
+  const kindName = isShift ? "炸班" : (isViol ? "违规单" : "坏单");
   const emptyHtml = state.dim === "rider"
-    ? `<div class="ql-pop-empty">所选区间没有${isShift ? "炸班" : "坏单"}的骑手</div>`
+    ? `<div class="ql-pop-empty">所选区间没有${kindName}的骑手</div>`
     : '<div class="ql-pop-empty">所选区间暂无数据</div>';
   if (!rows.length) { wrap.innerHTML = emptyHtml; return; }
   if (!days.length) {
@@ -1248,7 +1547,7 @@ function renderMatrixTable(wrap, days, preRows) {
     return;
   }
   const headLabel = { agency: "整商", area: "商圈片", site: "站点", rider: "骑手姓名" }[state.dim];
-  const sumName = isShift ? "炸班合计" : "坏单合计";
+  const sumName = isShift ? "炸班合计" : (isViol ? "违规单" : "坏单合计");
   let html = `<table class="ql-tbl"><thead><tr><th class="lft ql-rider">${esc(headLabel)}</th>`;
   for (const ymd of days) {
     const mm = Number(ymd.slice(5, 7)), dd = Number(ymd.slice(8, 10));
@@ -1263,11 +1562,12 @@ function renderMatrixTable(wrap, days, preRows) {
     const perDay = new Array(days.length).fill(0);
     days.forEach((ymd, di) => {
       const c = m && m.get(ymd);
-      const body = isShift ? shiftCellHtml(c) : badCellHtml(c);
-      const n = cellCount(c, isShift);
+      const body = isShift ? shiftCellHtml(c) : (isViol ? violCellHtml(c) : badCellHtml(c));
+      const n = cellCount(c, state.view);
       rowSum += n; perDay[di] = n;
-      const has = isShift ? (c && (c.fails.size || c.unk)) : (c && c.list.length);
-      cells += `<td class="ql-cell${has ? " clickable" : ""}"${has ? ` data-key="${esc(rd.key)}" data-day="${ymd}" title="点击看 ${esc(rd.name)} ${ymd} 的${isShift ? "班次" : "坏单"}明细"` : ""}>${body}</td>`;
+      const has = isShift ? (c && (c.fails.size || c.unk)) : (isViol ? (c && c.n) : (c && c.list.length));
+      const kind = isShift ? "班次" : (isViol ? "违规单" : "坏单");
+      cells += `<td class="ql-cell${has ? " clickable" : ""}"${has ? ` data-key="${esc(rd.key)}" data-day="${ymd}" title="点击看 ${esc(rd.name)} ${ymd} 的${kind}明细"` : ""}>${body}</td>`;
     });
     // v3.52.0 渲染层双保险：骑手维度区间合计为 0 的行一律不渲染
     if (state.dim === "rider" && rowSum === 0) continue;
@@ -1284,7 +1584,7 @@ function renderMatrixTable(wrap, days, preRows) {
   if (!renderedRows) { wrap.innerHTML = emptyHtml; return; }
   // 表尾合计行：每日期的全维度汇总 + 总计
   html += `<tr class="ql-total-row"><th class="lft ql-rider"><span class="qr-name">合计</span>` +
-    `<span class="qr-sub">${esc(isShift ? "炸班次数" : "坏单标签数")}</span></th>`;
+    `<span class="qr-sub">${esc(isShift ? "炸班次数" : (isViol ? "违规单数" : "坏单标签数"))}</span></th>`;
   for (let di = 0; di < days.length; di++) html += `<td class="ql-cell"><span class="qs">${dayTotals[di] || "—"}</span></td>`;
   html += `<td class="ql-cell ql-sum ql-grand"><span class="qs">${grand || "—"}</span></td></tr>`;
   html += "</tbody></table>";
@@ -1299,11 +1599,11 @@ function renderFoot() {
   const isCur = state.month === curMonth();
   $("ql-foot").innerHTML =
     "行随维度切换：整商 = 全部数据汇总成一行；商圈片 / 站点 = 每个商圈片 / 站点一行（副标题为站点数 / 所属商圈片）；" +
-    "骑手 = <b>只显示当前视图本月确实有问题的骑手</b>：炸班次视图 = 整月有炸班，坏单视图 = 整月有坏单；" +
+    "骑手 = <b>只显示当前视图本月确实有问题的骑手</b>：炸班次视图 = 整月有炸班，坏单视图 = 整月有坏单，违规单视图 = 整月有违规单；" +
     "全达成 / 无坏单的骑手一律不显示（标题给出「共 N 名 / 只显示 M 名 / 隐藏 X 名」可直接核对），" +
     "名下站点 = 该骑手本月班次最多的站点；" +
     "<b>骑手行按整月汇总排序</b>：当前视图的「本月合计」从多到少，相同则按另一视图的合计从多到少（炸班次↔坏单），" +
-    "副标题同时显示该骑手整月炸班次数 / 坏单标签数。列 = 本月日期。<br>" +
+    "副标题同时显示该骑手整月炸班次数 / 坏单标签数 / 违规单数。列 = 本月日期。<br>" +
     "炸班次 = 出勤统计「导出明细数据」的骑手 × 时段明细（本月按 7 天分段）+ 当天 T0 实时考勤快照；" +
     "<b>历史日期（T+1 结算）</b>采信系统「是否达成」标记、全天走可编辑标准；" +
     "<b>今天 T0 参考「出勤达成」的方法</b>：只统计<b>已结束</b>的班次（与 ASSESS.PERIOD_DEFS 同一套时段结束时间），" +
@@ -1315,14 +1615,16 @@ function renderFoot() {
     `<b>「全天」单独定义、不采信系统「是否达成」标记</b>：完单量 ≥ ${state.allDay.orders} 单 <b>且</b> 有效在线时长 ≥ ${state.allDay.hours} 小时才算达标，否则计为炸班 —— 工具条「全天标准 <b>${esc(allDayLabel())}</b>」可编辑、本机记忆，改完立即重算；其余班次仍按系统标记。` +
     "空白 = 全部达成或无排班；历史明细缺达成标记、T0 未结束 / 数据未出时显示琥珀「统计中」（不算炸班）；" +
     "点击单元格看该行当天的排班班次明细（骑手 / 班次 / 完单量 / 有效在线）。<br>" +
-    "坏单 = <b>本月违规处罚 → 剔除申诉成功 / 超时 → 运单号批量回查考核运单明细</b>，读 6 个「是否XX单」列（物流责 / 投诉 / 差评 / 提前点 / 非提前点索赔 / 高笔单未完成单）；" +
+    "坏单 = <b>本月违规处罚（跳过「超时」类）→ 运单号批量回查考核运单明细</b>，读 6 个「是否XX单」列（物流责 / 投诉 / 差评 / 提前点 / 索赔 / 高笔单未完成单）；" +
     "高笔单只有同时命中物流责取消单才算坏单；同时命中时两个标签都保留：物流责 + 高笔单未完成单；" +
     "<b>坏单标签与数量一律以考核运单明细的 6 个「是否XX单」列为准</b> —— 申诉明细的违规分类本身不算标签，" +
     "回查命中但 6 列全「否」的单不计入坏单（避免虚高）；一个订单命中多个标签时每个标签单独计算。与运力模块同口径；" +
-    "点开明细的「违规原因」取申诉明细的 <code>violationReason</code>；索赔只算非提前点索赔，且必须经考核运单明细「是否索赔单 = 是」确认后才展示。" +
-    (state.violTotal ? `（本月违规处罚 ${int(state.violTotal)} 单：剔除申诉成功 ${int(state.violAppealPass || 0)} / 超时 ${int(state.violOvertime || 0)} → 回查 ${int((state.violMap || new Map()).size)} 单 → 坏单 ${int(state.orders.length)} 单）` : "") +
+    "点开明细的「违规原因」取申诉明细的 <code>violationReason</code>；<b>索赔按「是否索赔单」列原值统计</b>（同一单既索赔又提前点时两个标签各计一次，与该列口径一致）。" +
+    (state.violTotal ? `（本月违规处罚 ${int(state.violTotal)} 单：跳过超时 ${int(state.violOvertime || 0)} 单、申诉成功 ${int(state.violAppealPass || 0)} 单只计数不剔除，回查 ${int((state.violMap || new Map()).size)} 单 → 坏单 ${int(state.orders.length)} 单）` : "") +
     (state.violClaimCount ? `（其中索赔：申诉明细 ${int(state.violClaimCount)} 单 → 考核运单确认 ${int(state.claimConfirmed || 0)} 单，未确认不显示）` : "") +
     "红字「类型*N」 = 当天各类型坏单数，点击单元格看运单明细。" +
+    "<b>违规单视图</b>：取「违规处罚 · 申诉明细」的逐条违规（含超时、含申诉成功的单，明细里标申诉状态），按违规时间归日，" +
+    "单元格显示「违规分类*N」，点击看违规单号 / 运单号 / 申诉状态 / 原因；工具条「导出 CSV」导出当前日期范围的全部违规单。" +
     "右侧「本月合计」= 该行整月汇总数量（点击看整月明细），表尾「合计」= 每个日期的全维度汇总；坏单视图在合计行下方另列「坏单标签汇总」（各标签总数 + 去重单数）；" +
     "数据优先复用运力模块已取到的整月明细（同源缓存，零重复请求），点「立即刷新」强制重拉；" +
     "缓存只含 T+1 历史明细；T0 实时快照只存内存、绝不写入缓存。" +
@@ -1419,7 +1721,9 @@ function badPop(month, key, day) {
   html += '<th class="lft">类型</th><th class="lft">违规原因</th></tr></thead><tbody>';
   for (const o of list) {
     const chips = BAD_COLS.filter(([k]) => o[k]).map(([, n]) => `<span class="mk tp">${esc(n)}</span>`).join(" ");
-    html += `<tr><td>${esc(o.day)}</td><td class="lft">` +
+    html += `<tr><td>${esc(o.day)}${o.crossMonth
+      ? `<sup class="ql-sup" title="上月完单、本月才判定，按违规日期计入本月（完单日 ${esc(o.orderDay || "—")}）">跨月</sup>`
+      : ""}</td><td class="lft">` +
       `<button type="button" class="ql-order-link" data-order-tid="${esc(o.tid)}" ` +
       `data-order-team="${esc(o.teamId || "")}" title="点击查看运单详情">${esc(o.tid)}</button></td>`;
     if (showRider) html += `<td>${esc(o.rname || o.rid || "—")}</td><td>${esc(o.siteName || areaOf(o.teamId, o.siteName))}</td>`;
@@ -1428,8 +1732,10 @@ function badPop(month, key, day) {
   }
   html += "</tbody></table>";
   const tags = list.reduce((n, o) => n + BAD_COLS.filter(([k]) => o[k]).length, 0);
+  const cross = list.filter((o) => o.crossMonth).length;
   openPop(`${name} · ${day || "整月"} 坏单明细 · ${list.length} 单 / ${tags} 个标签`, html +
-    '<div class="ql-pop-note">注：一个订单命中多个标签时，每个标签各单独计算一次；索赔只算非提前点索赔，违规原因取申诉明细；<b>点击运单号可在插件内查看运单详情</b>（订单 / 骑手 / 时间轴 / 照片）。</div>');
+    (cross ? `<div class="ql-pop-note">其中 <b>${cross}</b> 单为「跨月坏单」：运单在上个月完成、本月才判定违规，按违规日期计入本月</div>` : "") +
+    '<div class="ql-pop-note">注：一个订单命中多个标签时，每个标签各单独计算一次（同时索赔与提前点的单两边都会计入）；违规原因取申诉明细；<b>点击运单号可在插件内查看运单详情</b>（订单 / 骑手 / 时间轴 / 照片）。</div>');
 }
 function badName(k) { const f = BAD_COLS.find(([key]) => key === k); return f ? f[1] : k; }
 
@@ -1776,7 +2082,11 @@ function setDim(d) {
 function setView(v) {
   state.view = v;
   for (const b of document.querySelectorAll(".ql-view")) b.classList.toggle("active", b.dataset.view === v);
+  const exp = $("btn-ql-export");
+  if (exp) exp.hidden = v !== "viol";
   renderAll();
+  // v3.58.49：复用运力缓存的快路径不会拉申诉明细，点「违规单」时按需补一次
+  if (v === "viol" && !state.violLoaded && !state.violLoading && !state.loading) loadViolationsOnly();
 }
 /** v3.56.0：月份步进控件状态统一刷新（与运力模块同款交互：边界置灰 + 当前月高亮）。 */
 function syncMonthUI() {
@@ -1836,6 +2146,7 @@ function boot() {
     const m = chrome.runtime.getManifest();
     if (m && m.version) $("tb-ver").textContent = "v" + m.version;
   } catch (e) { /* 测试环境 */ }
+  purgeStaleShared();   // 启动先清旧版本遗留的整月缓存，给新缓存腾配额
   const defStart = `${curMonth()}-01`;
   const defEnd = `${curMonth()}-${padDay(monthBounds(curMonth()).lastDay)}`;
   let savedRange = null;
@@ -1858,6 +2169,8 @@ function boot() {
   const last7 = $("btn-last-7");
   if (last7) last7.addEventListener("click", () => setRange(ymdAdd(todayYmd(), -7), ymdAdd(todayYmd(), -1)));
   $("btn-refresh").addEventListener("click", () => loadAll(true));   // 强制重拉，跳过运力模块缓存
+  const qlExp = $("btn-ql-export");
+  if (qlExp) qlExp.addEventListener("click", exportViolCsv);
   $("allday-cfg").textContent = allDayLabel();
   $("btn-allday").addEventListener("click", openAllDayCfg);
   try { $("t0-allday-cfg").textContent = state.t0AllDay ? "开" : "关"; } catch (e) { /* 测试桩 */ }
@@ -1877,6 +2190,7 @@ function boot() {
     if (!td || !td.dataset.key || td.dataset.day === undefined) return;
     try {
       if (state.view === "shift") shiftPop(state.month, td.dataset.key, td.dataset.day);
+      else if (state.view === "viol") violPop(state.month, td.dataset.key, td.dataset.day);
       else badPop(state.month, td.dataset.key, td.dataset.day);
     } catch (e) {
       showNotice("弹窗打开失败（" + (e.message || "未知原因") + "），已尝试在独立标签打开明细；也可点面板右上角「↗ 新标签打开」。");
@@ -1888,11 +2202,30 @@ function boot() {
   // v3.57.20：坏单明细里点运单号 → 插件内弹运单详情
   const popBody = $("ql-pop-body");
   if (popBody) popBody.addEventListener("click", (ev) => {
+    // v3.58.50：违规单号 → 申诉详情
+    const av = ev.target.closest && ev.target.closest("[data-appeal-vid]");
+    if (av) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openAppealDetail(av.dataset.appealVid, av.dataset.appealTid);
+      return;
+    }
     const b = ev.target.closest && ev.target.closest("[data-order-tid]");
     if (!b) return;
     ev.preventDefault();
     ev.stopPropagation();
     openOrderDetail(b.dataset.orderTid, b.dataset.orderTeam);
+  });
+  // v3.58.50：申诉详情弹层（图片可点开大图）
+  const apClose = $("ql-appeal-close"), apMask = $("ql-appeal-mask"), apBody = $("ql-appeal-body");
+  if (apClose) apClose.addEventListener("click", closeAppealDetail);
+  if (apMask) apMask.addEventListener("click", (ev) => { if (ev.target === apMask) closeAppealDetail(); });
+  if (apBody) apBody.addEventListener("click", (ev) => {
+    const media = ev.target.closest && ev.target.closest("[data-media-url]");
+    if (!media) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    openMedia(media.dataset.mediaUrl, media.dataset.mediaKind, "申诉图片");
   });
   const orderClose = $("ql-order-close"), orderMask = $("ql-order-mask");
   const mediaClose = $("ql-media-close"), mediaMask = $("ql-media-mask");
@@ -1929,6 +2262,8 @@ function boot() {
     if (ev.key !== "Escape") return;
     if (mediaMask && !mediaMask.hidden) { closeMedia(); return; }
     if (orderMask && !orderMask.hidden) { closeOrderDetail(); return; }
+    const apm = $("ql-appeal-mask");
+    if (apm && !apm.hidden) { closeAppealDetail(); return; }
     closePop(); closeAllDayCfg();
   });
   loadAll();
@@ -1941,12 +2276,15 @@ Object.assign(window.__QL__ = window.__QL__ || {}, {
   areaOf, shiftCellHtml, badCellHtml, requestRL, riderInfoMap,
   readShared, writeShared, cellCount, popInNewTab, renderMatrixTable, titleHtml,
   violationMeta, applyViolationMeta, hasKpiTag, keepKpiTagged, settledRecs, shiftDayMax,
+  violMatrix, violCellHtml, violPop, exportViolCsv, buildViolCsv, loadViolationsOnly, violCatName, violAppealName,
+  reattributeCrossMonth, kpiQueryAllBadTids,
   T0_PERIODS, t0Ongoing, applyT0Verdict, refreshT0, loadT0, toggleT0AllDay,
   parseHours, allDayVerdict, recOk, loadAllDayCfg, saveAllDayCfg, openAllDayCfg, closeAllDayCfg,
   allDayLabel, ALLDAY_DEFAULT, ALLDAY_LS,
   API_ATT_DETAIL, API_ATT_LIVE, API_TEAMS, API_KPI_DETAIL, API_VIOLATION,
   SITE_TO_AREA, KPI_FILTERS, KPI_COLS, BAD_COLS, VIOL_SEG_DAYS, VIOL_BATCH,
   openOrderDetail, closeOrderDetail, orderDetailHtml, openMedia, closeMedia, mediaThumb, API_ORDER_DETAIL, API_ORDER_ABNORMAL,
+  openAppealDetail, closeAppealDetail, appealDetailHtml, API_APPEAL_DETAIL,
   setDim, setView, setRange, loadAll, renderAll, shiftPop, badPop
 });
 

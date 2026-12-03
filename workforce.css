@@ -194,7 +194,12 @@ body.clean .wf-pop { display: none !important; }
   padding: 4px 9px; border: 1px solid #C7D2E5; border-radius: 5px; font-size: 12px; }
 .wf-scale-first .sfd-wrap { max-height: 430px; overflow: auto; margin-top: 9px;
   border: 1px solid #E5E7EB; border-radius: 5px; }
-.wf-scale-first table.sfd-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: 11.5px; }
+.wf-scale-first table/* v3.58.51：骑手明细「预离职时间」列 */
+.sp-resign { white-space: nowrap; }
+.res-hot { color: #B45309 !important; font-weight: 600; }   /* v3.58.51：待审核的预离职日期 */
+.sp-resign em { display: block; font-style: normal; font-size: 11px; color: #9CA3AF; }
+.sp-resign.is-unknown { color: #9CA3AF; }
+.sfd-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: 11.5px; }
 .wf-scale-first table.sfd-table th,
 .wf-scale-first table.sfd-table td { border-bottom: 1px solid #E5E7EB;
   padding: 5px 7px; text-align: center; white-space: nowrap; }
