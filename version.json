@@ -1,0 +1,6 @@
+{
+  "version": "3.58.75",
+  "notes": "v3.58.75：T0 橙色风暴异常骑手补齐全天有效时长 / 全天完单 / 妥投(不含改派)，数据取自今日实时考勤快照与当日改派单；同时补上「是否排班」。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.75/fengshen-ext-v3.58.75.zip",
+  "published_at": "2026-12-07"
+}
