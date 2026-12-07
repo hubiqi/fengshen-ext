@@ -1,0 +1,6 @@
+{
+  "version": "3.58.74",
+  "notes": "v3.58.74：源码转私有仓库；公仓只发布混淆后的前端与安装包。修复发布 zip 缺少 webapp / shell.js / daycache.js 等运行时文件的问题；离线缓存补上 daycache.js。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.74/fengshen-ext-v3.58.74.zip",
+  "published_at": "2026-12-07"
+}
