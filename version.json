@@ -1,0 +1,6 @@
+{
+  "version": "3.58.77",
+  "notes": "v3.58.77：违规单明细补全 —— 新增「违规时间 / 违规类型 / 处罚 / 违规状态」，并支持点列头排序、表头下方逐列筛选；CSV 同步补列。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.77/fengshen-ext-v3.58.77.zip",
+  "published_at": "2026-12-07"
+}
