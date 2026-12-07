@@ -1,0 +1,6 @@
+{
+  "version": "3.58.78",
+  "notes": "v3.58.78：修复坏单视图「骑手」维度人数偏少 —— 骑手行过滤只统计了前 4 个标签，仅「索赔 / 高笔单未完成」的骑手被整行隐藏，现按全部 6 个标签统计。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.78/fengshen-ext-v3.58.78.zip",
+  "published_at": "2026-12-07"
+}
