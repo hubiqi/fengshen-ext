@@ -1,0 +1,6 @@
+{
+  "version": "3.58.76",
+  "notes": "v3.58.76：出勤达成新增「非排班出勤未达标」列 —— KPI 骑手日明细里「是否排班 = 否」、订单量 > 0、但「是否有效出勤 = 0」的骑手，按商圈片计数，可点开明细。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.76/fengshen-ext-v3.58.76.zip",
+  "published_at": "2026-12-07"
+}
