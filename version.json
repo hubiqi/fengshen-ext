@@ -1,0 +1,6 @@
+{
+  "version": "3.58.83",
+  "notes": "v3.58.83：修正远端界面（github.io）下提醒开工可能重复发送的问题——远端页改为只走外壳代理，扩展内置页仍直连。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.83/fengshen-ext-v3.58.83.zip",
+  "published_at": "2026-12-08"
+}
