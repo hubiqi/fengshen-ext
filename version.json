@@ -1,0 +1,6 @@
+{
+  "version": "3.58.79",
+  "notes": "v3.58.79：修正「非排班出勤未达标」口径 —— 未排班但有单的骑手，若「骑手达标标准」拿到 1~5 档（平台已按档结算、实际达标），归「非排班达标」，不再重复计入未达标；KPI 缓存升 v5。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.79/fengshen-ext-v3.58.79.zip",
+  "published_at": "2026-12-08"
+}
