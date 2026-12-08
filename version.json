@@ -1,0 +1,6 @@
+{
+  "version": "3.58.81",
+  "notes": "v3.58.81：修复实时出勤打开页面就自动弹出空的「提醒开工结果」弹窗（弹层 CSS 覆盖了 hidden 属性）；现在只有点击提醒或查看上次结果时才显示。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.81/fengshen-ext-v3.58.81.zip",
+  "published_at": "2026-12-08"
+}
