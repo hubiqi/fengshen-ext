@@ -1,0 +1,6 @@
+{
+  "version": "3.58.80",
+  "notes": "v3.58.80：实时出勤「异常骑手」新增「一键提醒开工」——调用调度台同款提醒接口逐人发送，返回每人成功/失败结果；默认 2 分钟内最多提醒一次，间隔可设 1/2/3/5/10/30 分钟。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.80/fengshen-ext-v3.58.80.zip",
+  "published_at": "2026-12-08"
+}
