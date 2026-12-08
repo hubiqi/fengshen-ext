@@ -1,0 +1,6 @@
+{
+  "version": "3.58.84",
+  "notes": "v3.58.84：新增「工具」模块——考勤明细批量导出：任选起止日期与站点，自动按平台 7 天上限分段拉取，合并成一个 CSV（Excel 直接打开），段间限速、失败自动切换取数通道。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.84/fengshen-ext-v3.58.84.zip",
+  "published_at": "2026-12-08"
+}
