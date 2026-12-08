@@ -1,0 +1,234 @@
+/* 出勤达成（独立页面 v3.7.1）
+   v3.57.62：页面与表格铺满可用宽度，不再左右留白。
+   基础排版复用 dashboard.css（工具条 / .sheet / table.tbl / 纯净模式），
+   本文件只放「实排达成 / 应排达成」两张宽表、概览区与日期选择器的样式。
+   配色对齐用户提供的截图：浅色表头、细灰线、百分比绿/橙/红、下方灰字分子分母。
+   总宽基准 1218px；达成矩阵固定列宽，炸班明细矩阵按内容自适应列宽（v3.14.0），
+   T+1排班整段换行，不省略；画布宽度兜底跟着内容走，不裁掉右侧列。 */
+/* 工具条：日期选择（左右箭头步进）+ 数据源标签（不属于导出画面） */
+.date-pick { font-size: 12px; color: #374151; display: inline-flex; align-items: center;
+  gap: 4px; white-space: nowrap; }
+.date-pick input[type="date"] { font-family: inherit; font-size: 12px; height: 28px;
+  padding: 4px 7px; border: 1px solid #D1D5DB; border-radius: 5px;
+  background: #FFFFFF; color: #1F2937; }
+/* 箭头用 CSS chevron 画，避免不同系统字体下的 ‹ › 字形差异 */
+.date-pick .date-step { width: 26px; height: 28px; flex: 0 0 26px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid #D1D5DB; border-radius: 5px; background: #FFFFFF; color: #374151; }
+.date-pick .date-step::before { content: ""; display: block; width: 7px; height: 7px;
+  border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; }
+#btn-prev-day::before { transform: rotate(45deg); }
+#btn-next-day::before { transform: rotate(-135deg); }
+.date-pick .date-step:hover:not(:disabled) { background: #E8F1FD;
+  border-color: #93C5FD; color: #1D4ED8; }
+.date-pick .date-step:disabled { opacity: .4; }
+.mode-tag { font-size: 11.5px; line-height: 1; padding: 5px 9px; border-radius: 10px;
+  background: #E8F1FD; color: #1D4ED8; white-space: nowrap; }
+.mode-tag.history { background: #ECFDF5; color: #047857; }
+button.date-active { background: #2F5597; color: #FFFFFF; border-color: #2F5597; }
+button.date-active:hover { background: #24457c; }
+.att-kpi { width: 1218px; max-width: 100%; margin: 20px auto 0; text-align: center;
+  font-size: 15px; color: #374151; line-height: 1.7; }
+.att-kpi b { color: #1F2937; font-size: 17px; }
+.att-note { width: 1218px; max-width: 100%; margin: 8px auto 0; text-align: center;
+  font-size: 12.5px; color: #6B7280; line-height: 1.7; padding: 0 16px; }
+.att-note .warn-text { color: #B45309; }
+#att-blocks[hidden] { display: none !important; }
+.att-block-title { width: 1218px; max-width: 100%; margin: 30px auto 10px;
+  font-size: 20px; font-weight: 700; color: #1F2937; text-align: center; line-height: 1.4; }
+.att-block-title[hidden], .tbl-scroll[hidden] { display: none !important; }
+
+/* 实排达成 / 应排达成 页签
+   两张表的分子是同一份「有效出勤」，只换分母；竖着排两遍同样的数字太费眼睛，
+   收成一组页签一次只看一张。页签放在 #sheet 内，导出的 PNG 里也能看出当前看的是哪个口径。 */
+.att-switch { width: 1218px; max-width: 100%; margin: 0 auto 12px;
+  display: flex; justify-content: center; }
+.att-switch button { font-family: inherit; font-size: 13px; line-height: 1; font-weight: 500;
+  padding: 8px 18px; border: 1px solid #D1D5DB; background: #FFFFFF; color: #4B5563;
+  cursor: pointer; white-space: nowrap; transition: background .12s, color .12s, border-color .12s; }
+.att-switch button:first-child { border-radius: 6px 0 0 6px; }
+.att-switch button:last-child { border-radius: 0 6px 6px 0; }
+.att-switch button + button { border-left: none; }
+.att-switch button:hover:not(.on) { background: #F3F6FC; color: #1D4ED8; }
+.att-switch button.on { background: #2F5597; border-color: #2F5597; color: #FFFFFF; font-weight: 600; }
+.att-switch button:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
+/* v3.57.89：列宽按内容取自然宽度，容器不够就左右滑动，不再把列压窄 */
+table.tbl.att { width: max-content; min-width: 1218px; table-layout: auto;
+  border: 1px solid #E5E7EB; }
+table.tbl.att th, table.tbl.att td { border: 1px solid #E5E7EB; padding: 4px 2px; }
+table.tbl.att thead th { height: 40px; background: #F2F5FA; color: #374151;
+  font-size: 14px; font-weight: 700; }
+table.tbl.att tbody td { height: 52px; font-size: 13px; color: #374151; }
+table.tbl.att tbody td.name { font-size: 13px; color: #374151; }
+table.tbl.att tbody tr.total td { background: #FEF7E8; color: #1F2937; font-weight: 700; }
+table.tbl.att td.att-cell b { display: block; font-size: 15px; font-weight: 700; line-height: 1.35; }
+table.tbl.att td.att-cell span { display: block; font-size: 11.5px; color: #9CA3AF;
+  line-height: 1.35; font-weight: 400; }
+table.tbl.att td.att-cell.good b { color: #15803D; }
+table.tbl.att td.att-cell.warn b { color: #EA580C; }
+table.tbl.att td.att-cell.bad b { color: #B91C1C; }
+table.tbl.att td.att-cell.pending b { color: #9CA3AF; font-size: 12.5px; }
+table.tbl.att td.att-cell.zero { color: #9CA3AF; }
+/* v3.20.0 末列「时段排班率」：沿用 att-cell 两行版式与绿/橙/红配色，浅蓝底与班次列区分 */
+table.tbl.att thead th.att-rate { background: #E8F1FD; color: #1D4ED8; font-size: 13px; }
+table.tbl.att tbody td.att-rate { background: #F7FAFF; }
+table.tbl.att tbody tr.total td.att-rate { background: #FFF3D6; }
+table.tbl.att td.att-rate b { font-size: 14px; }
+table.tbl.att td.att-rate span { font-size: 10.5px; }
+/* 纯净模式：出勤页没有播报区，隐藏概览以外的工具性质区块 */
+body.clean.att-page .notice, body.clean.att-page .progress-wrap,
+body.clean.att-page .foot-meta { display: none !important; }
+
+/* ---------- 炸班明细矩阵（v3.14.0，替代 v3.13 的按班次分行清单） ----------
+   一人一行 × 时段列：站点 / 姓名+id / 异常次数 / 各时段 ✓✗ / T-3 / T-2 / T-1 / T+1排班。
+   ✓ 绿、✗ 红、空白 = 没排这个班；列按当日排班动态生成，列宽由内容自适应（无 colgroup），
+   T+1排班自动换行完整显示；命中本日炸班的班次标红、可点开近三天追溯。
+   放在 #sheet 内 → 跟着「复制图片」一起导出；标题右侧的「全天」开关沿用 v3.13.1。 */
+.fail-roster[hidden] { display: none !important; }
+.fail-roster { width: 100%; }
+.fr-head { width: 100%; margin: 34px 0 6px;
+  position: relative; display: flex; align-items: center; justify-content: center; min-height: 28px; }
+.fr-head[hidden], button.fr-day[hidden] { display: none !important; }
+.fr-head .fr-title { width: auto; margin: 0; }
+.fr-title { width: 100%; margin: 34px 0 6px; text-align: center;
+  font-size: 20px; font-weight: 700; color: #1F2937; line-height: 1.4; }
+button.fr-day { position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap;
+  border: 1px solid #D6DEE9; border-radius: 5px; background: #FFF; color: #6B7280;
+  padding: 4px 9px; font-family: inherit; font-size: 11.5px; line-height: 1.2; }
+button.fr-day:hover { border-color: #B45309; color: #B45309; }
+button.fr-day i.fr-box { display: inline-block; width: 13px; height: 13px; line-height: 12px;
+  text-align: center; font-style: normal; font-size: 10px; font-weight: 700;
+  border: 1px solid #9AA5B5; border-radius: 3px; background: #FFF; color: transparent; }
+button.fr-day.on { border-color: #B45309; background: #FFF7ED; color: #B45309; }
+button.fr-day.on i.fr-box { background: #B45309; border-color: #B45309; color: #FFF; }
+.fr-note { width: 100%; margin: 0 0 10px; text-align: center;
+  font-size: 12.5px; color: #6B7280; line-height: 1.6; padding: 0 16px; }
+/* v3.57.89：炸班矩阵同样按内容取自然宽度，外层 .tbl-scroll 负责左右滑动 */
+table.tbl.fr { width: max-content; min-width: 100%; border: 1px solid #E5E7EB;
+  table-layout: auto; }   /* 列宽由内容自适应，不写死 colgroup / 不锁 1218px */
+table.tbl.fr th, table.tbl.fr td { border: 1px solid #E5E7EB; padding: 4px 5px; }
+table.tbl.fr thead th { height: 34px; background: #F2F5FA; color: #374151;
+  font-size: 12.5px; font-weight: 700; white-space: nowrap; text-align: center; }
+table.tbl.fr thead th.per { font-size: 10.5px; letter-spacing: -0.2px; padding: 4px 1px; }
+table.tbl.fr thead th.num { text-align: center; }
+table.tbl.fr tbody td { height: 32px; font-size: 12px; color: #374151; }
+table.tbl.fr tbody tr:nth-child(even) td { background: #FAFBFD; }
+/* 只有数值 / 时段格做省略；站点、姓名、T+1排班都完整显示，宁可换行不截断 */
+table.tbl.fr td.rm-cnt,
+table.tbl.fr td.rm-hist, table.tbl.fr td.rm-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.tbl.fr td.rm-site { min-width: 112px; color: #4B5563; font-size: 11px;
+  white-space: normal; word-break: break-word; line-height: 1.35; }
+table.tbl.fr td.rm-who { min-width: 112px; white-space: normal; word-break: break-word; }
+table.tbl.fr td.rm-who b { font-weight: 600; color: #1F2937; display: block; line-height: 1.25; }
+table.tbl.fr td.rm-who span { font-size: 10px; color: #9CA3AF; display: block; line-height: 1.2; }
+table.tbl.fr td.num { text-align: center; white-space: nowrap; }
+table.tbl.fr td.rm-cnt { min-width: 58px; font-size: 14px; font-weight: 700; color: #B91C1C; }
+table.tbl.fr td.rm-hist { min-width: 46px; color: #6B7280; }
+table.tbl.fr td.rm-cell { min-width: 42px; text-align: center; padding: 4px 0; }
+table.tbl.fr td.rm-cell.blank { background: #FFFFFF; }
+table.tbl.fr td.rm-tmr { min-width: 260px; max-width: 380px; font-size: 10.5px; color: #4B5563;
+  white-space: normal; word-break: break-word; overflow: visible; line-height: 1.7; }
+/* T+1排班按班次拆成小块；命中本日异常班次的标红并可点开近三天追溯 */
+table.tbl.fr .rm-shift { display: inline-block; margin: 1px 1px; padding: 0 2px;
+  border-radius: 3px; font-size: 10.5px; color: #4B5563; border: 1px solid transparent; }
+table.tbl.fr .rm-shift.hit { color: #B91C1C; background: #FEF2F2; border-color: #FECACA;
+  font-weight: 700; cursor: pointer; }
+table.tbl.fr .rm-shift.hit:hover { background: #FEE2E2; }
+table.tbl.fr .rm-shift.hit:focus-visible { outline: 2px solid #EF4444; outline-offset: 1px; }
+table.tbl.fr .rm-sep { font-style: normal; color: #9CA3AF; }
+table.tbl.fr i.mk { font-style: normal; font-weight: 700; font-size: 14px; margin: 0; }
+table.tbl.fr i.mk.ok { color: #15803D; }
+table.tbl.fr i.mk.no { color: #B91C1C; }
+table.tbl.fr td.fr-empty { padding: 22px 8px; text-align: center; color: #9CA3AF; }
+table.tbl.fr tr.hist-open td.rm-tmr { background: #FFF7ED; }
+/* 追溯弹窗里「是否达标」的颜色 */
+table.fail-tbl i.mk.ok { color: #15803D; font-style: normal; font-weight: 700; }
+table.fail-tbl i.mk.no { color: #B91C1C; font-style: normal; font-weight: 700; }
+#hist-modal .fail-panel { width: 620px; }
+#hist-tbl th:nth-child(2), #hist-tbl td:nth-child(2) { width: 112px; }
+/* 时长写成「2 小时 40 分」较长，这一列加宽且不折行 */
+#hist-tbl th:nth-child(3), #hist-tbl td:nth-child(3) { width: 124px; white-space: nowrap; }
+#hist-tbl th:nth-child(4), #hist-tbl td:nth-child(4) { text-align: right; width: 108px; white-space: nowrap; }
+#hist-tbl td.hist-date { color: #374151; font-variant-numeric: tabular-nums; }
+#hist-tbl td.hist-date span { display: block; font-size: 11px; color: #9CA3AF; }
+#hist-tbl td.hist-none { color: #9CA3AF; font-size: 12px; }
+#hist-tbl tr.off td { background: #FFF7F7; }
+
+/* ---------- 炸班明细弹窗（点击实排 / 应排表里的单元格） ----------
+   放在 #sheet 之外，所以「复制图片」不会把它截进导出图；
+   单元格只加 hover 底色与手型光标，不改变静态版式（title 里提示炸班人数）。 */
+table.tbl.att td.att-cell[data-area] { cursor: pointer; }
+table.tbl.att td.att-cell[data-area]:hover { background: #EEF4FE; }
+
+.fail-modal[hidden] { display: none !important; }
+.fail-modal { position: fixed; inset: 0; z-index: 200; display: flex;
+  align-items: center; justify-content: center; }
+.fail-mask { position: absolute; inset: 0; background: rgba(17, 24, 39, .42); }
+.fail-panel { position: relative; width: 780px; max-width: calc(100vw - 40px);
+  max-height: 78vh; display: flex; flex-direction: column;
+  background: #FFFFFF; border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, .25); overflow: hidden; }
+.fail-head { display: flex; align-items: flex-start; gap: 12px;
+  padding: 16px 18px 10px; border-bottom: 1px solid #EEF0F4; }
+.fail-head-text { flex: 1 1 auto; min-width: 0; }
+.fail-title { font-size: 16px; font-weight: 700; color: #1F2937; line-height: 1.4; }
+.fail-sub { margin-top: 4px; font-size: 12.5px; color: #6B7280; line-height: 1.6; }
+.fail-x { flex: 0 0 auto; width: 28px; height: 28px; padding: 0; font-size: 18px;
+  line-height: 1; color: #6B7280; background: #F3F4F6; border: 1px solid #E5E7EB;
+  border-radius: 6px; cursor: pointer; }
+.fail-x:hover { background: #E5E7EB; color: #111827; }
+.fail-tip { padding: 9px 18px; font-size: 12px; color: #6B7280;
+  background: #F9FAFB; border-bottom: 1px solid #EEF0F4; line-height: 1.6; }
+.fail-body { overflow: auto; padding: 0 18px 14px; }
+table.fail-tbl { width: 100%; border-collapse: collapse; font-size: 13px; color: #374151; }
+table.fail-tbl th { position: sticky; top: 0; background: #FFFFFF; text-align: left;
+  font-size: 12px; font-weight: 700; color: #6B7280; padding: 10px 8px 8px;
+  border-bottom: 1px solid #E5E7EB; white-space: nowrap; }
+table.fail-tbl td { padding: 7px 8px; border-bottom: 1px solid #F3F4F6; vertical-align: middle; }
+table.fail-tbl tbody tr:hover td { background: #F8FAFF; }
+table.fail-tbl td.who b { font-weight: 600; color: #1F2937; }
+table.fail-tbl td.who span { display: block; font-size: 11px; color: #9CA3AF; }
+table.fail-tbl td.site { color: #4B5563; }
+/* 数值列右对齐，长列表扫读更快 */
+table.fail-tbl th:nth-child(3), table.fail-tbl td:nth-child(3),
+table.fail-tbl th:nth-child(4), table.fail-tbl td:nth-child(4) { text-align: right; width: 88px; }
+/* 第 5 列：改派（被剔除的人工改派成功单） */
+table.fail-tbl th:nth-child(5), table.fail-tbl td:nth-child(5) { text-align: right; width: 64px; }
+table.fail-tbl td.who { width: 150px; }
+table.fail-tbl td.why { white-space: nowrap; color: #B45309; }
+table.fail-tbl tr.off td { background: #FFF7F7; }
+table.fail-tbl tr.off td.why { color: #B91C1C; }
+table.fail-tbl td.fail-empty { padding: 26px 8px; text-align: center; color: #9CA3AF; }
+body.fail-open { overflow: hidden; }
+
+/* 达标异常骑手（KPI 骑手日明细） */
+.att-kpi .att-link { color: #1D4ED8; text-decoration: underline; cursor: pointer; font-weight: 800; }
+.att-kpi .att-link:hover { color: #1E40AF; }
+.att-kpi .att-link.is-err { color: #B91C1C; }
+#kpi-tbl td.kpi-gear-bad { color: #B91C1C; font-weight: 700; }
+
+/* 达标异常列（KPI 骑手日明细） */
+th.att-kpi-col { text-align: center; }
+td.att-kpi-cell { text-align: center; font-variant-numeric: tabular-nums; color: #94A3B8; }
+td.att-kpi-cell.has-kpi { color: #B91C1C; font-weight: 800; text-decoration: underline; cursor: pointer; }
+td.att-kpi-cell.has-kpi:hover { color: #7F1D1D; }
+
+/* v3.57.62：出勤达成页面铺满面板宽度（原来 .sheet 固定 1240，两边大片空白） */
+body.att-page .sheet { width: auto; max-width: none; margin: 0; padding: 20px 18px 30px; }
+
+/* 炸班明细：全天达成剔除人工改派后的展示 */
+table.fail-tbl td.fail-cut-col { color: #B91C1C; font-weight: 700; }
+table.fail-tbl td.fail-ord-cut { color: #B91C1C; font-weight: 700; }
+table.fail-tbl em.fail-cut { display: block; font-style: normal; font-size: 11px;
+  font-weight: 400; color: #9CA3AF; line-height: 1.3; }
+
+/* 炸班明细矩阵：全天列被剔除的人工改派单数（✗ 右上角） */
+table.roster-tbl em.rm-cut, table#table5 em.rm-cut { font-style: normal; font-size: 10px;
+  color: #B91C1C; font-weight: 700; vertical-align: super; margin-left: 1px; }
+
+/* v3.58.56：出勤明细按区间导出 */
+.att-export { display: flex; align-items: center; gap: 6px; padding-left: 10px; margin-left: 4px; border-left: 1px solid #E2E8F2; }
+.att-export .ae-label { font-size: 12px; color: #64748B; white-space: nowrap; }
+.att-export .ae-tilde { color: #94A3B8; font-size: 12px; }
+.att-export input[type="date"] { width: 126px; padding: 3px 6px; font-size: 12px; border: 1px solid #E2E8F2; border-radius: 6px; background: #fff; color: #1F2937; }

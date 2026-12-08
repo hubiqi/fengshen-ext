@@ -1,0 +1,6 @@
+{
+  "version": "3.58.85",
+  "notes": "v3.58.85：悬浮功能菜单加到 9 个入口后支持滚动，小屏幕不再裁掉最后一项；工具模块（考勤明细批量导出）细节打磨——远端页固定走静默桥接、同骑手多站点按平台原样保留、补充合并口径说明。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.85/fengshen-ext-v3.58.85.zip",
+  "published_at": "2026-12-08"
+}
