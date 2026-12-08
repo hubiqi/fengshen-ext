@@ -1,0 +1,6 @@
+{
+  "version": "3.58.82",
+  "notes": "v3.58.82：实时出勤异常骑手新增「自动提醒」开关——按设定间隔自动给当前异常骑手发送提醒开工，表头显示下一轮倒计时；页面切到后台时暂停，自动轮次不弹结果窗，只更新「上次提醒」。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.82/fengshen-ext-v3.58.82.zip",
+  "published_at": "2026-12-08"
+}
