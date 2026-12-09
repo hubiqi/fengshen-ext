@@ -1,0 +1,6 @@
+{
+  "version": "3.58.89",
+  "notes": "v3.58.89：当天履约质量改成实时更新 —— ①每 30 秒用 queryTracking/2.0 拉最新一页，新单与在途状态立刻进看板；②每 2 分钟用「近 90 分钟」的小窗口运单导出（约 700 单，3~10 秒）做精确对账，配送成功 / 投诉 / 差评 / 违规送达 / 超骑手T 一变就重算；③当天运单明细落 chrome.storage.local，当天再打开秒开，不再重新跑 30~90 秒的全量导出；④工具栏加「实时中 / 已暂停」开关与「全量导出」按钮（立即刷新 = 一次轻量同步）。复合超时仍按导出里的「骑手考核时间」算：queryTracking 的 logisticsPredictDeliveryAt 是平台期望时间，直接混用会把单均复合超时抬高 40%+。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.89/fengshen-ext-v3.58.89.zip",
+  "published_at": "2026-12-09"
+}
