@@ -1,0 +1,6 @@
+{
+  "version": "3.58.86",
+  "notes": "v3.58.86：工具模块新增「离职申请导出」页签——读取「离职审核（新）」全部申请，按站点 / 状态 / 发起日期 / 关键词筛选后导出 CSV（13 列：发起时间、所属站点、骑手ID、骑手姓名、手机号、期望/协议离职时间、申请状态、离职原因等），默认按发起时间倒序。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.58.86/fengshen-ext-v3.58.86.zip",
+  "published_at": "2026-12-08"
+}
