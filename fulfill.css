@@ -1,0 +1,112 @@
+/* 当天履约质量（v3.58.87）
+ * 当天实时运单 × 总商 / 商圈片 / 站点 / 骑手：T8 准时率、单均复合超时、
+ * 投诉 / 差评 / 提前点 / 物流责、骑手背单上限。
+ * 依赖 dashboard.css 的 .toolbar / .notice / .progress / .doc-foot 等公共件。 */
+
+body.fq-page { padding: 0; margin: 0; background: #F7F8FA; }
+
+.fq-state { font-size: 12px; color: #6B7280; margin-left: 6px; white-space: nowrap; }
+.fq-state.loading { color: #1D4ED8; }
+.fq-state.bad { color: #B91C1C; }
+
+/* 维度切换 */
+.fq-dims { display: inline-flex; border: 1px solid #D1D5DB; border-radius: 8px; overflow: hidden; }
+.fq-dim {
+  border: 0; background: #fff; color: #374151; font-size: 12px; font-weight: 600;
+  padding: 6px 14px; cursor: pointer; line-height: 1.2; border-radius: 0;
+}
+.fq-dim + .fq-dim { border-left: 1px solid #E5E7EB; }
+.fq-dim:hover { background: #F3F6FC; }
+.fq-dim.active { background: #2F5597; color: #fff; }
+
+.fq-search {
+  height: 28px; width: 210px; font-size: 12px; font-family: inherit;
+  padding: 0 8px; border: 1px solid #CBD5E1; border-radius: 6px;
+  background: #fff; color: #1F2937; outline: none;
+}
+.fq-search:focus { border-color: #2F5597; box-shadow: 0 0 0 2px rgba(47,85,151,.12); }
+
+/* KPI 卡片 */
+.fq-kpis {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px;
+  margin: 14px 16px 0;
+}
+.fq-kpi {
+  background: #fff; border: 1px solid #E5E7EB; border-radius: 10px;
+  padding: 10px 12px 9px; box-shadow: 0 1px 2px rgba(15,23,42,.04); min-width: 0;
+}
+.fq-kpi .k { font-size: 11.5px; color: #6B7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fq-kpi .v { font-size: 21px; font-weight: 700; color: #1F2937; line-height: 1.25;
+  font-variant-numeric: tabular-nums; margin-top: 2px; white-space: nowrap; }
+.fq-kpi .v small { font-size: 11px; font-weight: 600; color: #6B7280; margin-left: 2px; }
+.fq-kpi .s { font-size: 11px; color: #9CA3AF; margin-top: 1px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.fq-kpi.good .v { color: #15803D; }
+.fq-kpi.warn .v { color: #B45309; }
+.fq-kpi.bad .v { color: #B91C1C; }
+
+/* 标题 */
+.fq-title { font-size: 15px; font-weight: 700; color: #1F2937; margin: 16px 16px 8px;
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.fq-title .fq-sub { font-size: 12px; font-weight: 400; color: #6B7280; }
+
+/* 表格 */
+.fq-scroll {
+  overflow: auto; max-height: calc(100vh - 300px);
+  margin: 0 16px; background: #fff; border: 1px solid #E5E7EB; border-radius: 10px;
+}
+table.fq-tbl {
+  border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%;
+  font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+table.fq-tbl th, table.fq-tbl td {
+  border-bottom: 1px solid #F1F2F4; border-right: 1px solid #F1F2F4;
+  padding: 6px 10px; text-align: center; white-space: nowrap;
+}
+table.fq-tbl thead th {
+  position: sticky; top: 0; z-index: 2; background: #EFF3FA; color: #1F2937;
+  font-weight: 600; padding: 8px 10px; user-select: none;
+}
+table.fq-tbl thead th.sortable { cursor: pointer; }
+table.fq-tbl thead th.sortable:hover { background: #E3EBF9; }
+table.fq-tbl thead th .ar { margin-left: 3px; font-size: 9px; color: #94A3B8; }
+table.fq-tbl thead th.sorted .ar { color: #2F5597; }
+table.fq-tbl thead th:first-child,
+table.fq-tbl tbody td.fq-name {
+  position: sticky; left: 0; z-index: 3; background: #FAFBFD; text-align: left;
+}
+table.fq-tbl thead th:first-child { background: #EFF3FA; }
+table.fq-tbl tbody tr:hover td { background: #F6F8FC; }
+table.fq-tbl tbody tr:hover td.fq-name { background: #F0F4FB; }
+table.fq-tbl tbody td.fq-name { min-width: 190px; max-width: 280px; }
+table.fq-tbl .nm { display: block; font-weight: 600; color: #1F2937; font-size: 12.5px;
+  line-height: 17px; overflow: hidden; text-overflow: ellipsis; }
+table.fq-tbl .nsub { display: block; font-weight: 400; color: #9CA3AF; font-size: 11px;
+  line-height: 15px; overflow: hidden; text-overflow: ellipsis; }
+table.fq-tbl tbody tr.total td, table.fq-tbl tbody tr.total td.fq-name {
+  background: #EEF3FB; font-weight: 700; color: #1F2937; border-top: 2px solid #C9D8EE;
+}
+table.fq-tbl tbody tr.total td.fq-name { color: #2F5597; }
+
+table.fq-tbl td.num { font-size: 13px; }
+table.fq-tbl .zero { color: #9CA3AF; }
+table.fq-tbl .red { color: #B91C1C; font-weight: 700; }
+table.fq-tbl .amber { color: #C2410C; font-weight: 700; }
+table.fq-tbl .green { color: #15803D; font-weight: 700; }
+table.fq-tbl .muted { color: #9CA3AF; }
+
+/* 空状态 / 加载态 */
+.fq-empty { padding: 60px 20px; text-align: center; color: #6B7280; font-size: 13px; line-height: 1.8; }
+.fq-empty b { color: #1F2937; }
+
+.fq-foot { margin: 10px 16px 18px; font-size: 12px; color: #6B7280; line-height: 1.75; }
+.fq-foot code { background: #F1F5F9; border-radius: 3px; padding: 0 4px; font-size: 11.5px; }
+.fq-foot b { color: #374151; }
+
+@media (max-width: 1280px) {
+  .fq-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .fq-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fq-search { width: 150px; }
+}
