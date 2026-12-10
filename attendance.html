@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>出勤达成 · 应排 / 实排 / 有效出勤</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="attendance.css">
+</head>
+<body class="att-page">
+
+<!-- 工具条：不属于导出画面，可一键隐藏为「纯净看板」 -->
+<div class="toolbar" id="toolbar">
+  <div class="tb-left">
+    <strong>出勤达成</strong>
+    <span class="tb-ver" id="tb-ver"></span>
+    <span class="tb-sub" id="sub">正在读取当前浏览器登录态…</span>
+  </div>
+  <div class="tb-right">
+    <div class="date-pick">
+      <span>日期</span>
+      <button id="btn-prev-day" class="date-step" type="button" title="往前一天（更早）" aria-label="往前一天"></button>
+      <input type="date" id="date-picker" aria-label="考核日期">
+      <button id="btn-next-day" class="date-step" type="button" title="往后一天（更近）" aria-label="往后一天"></button>
+    </div>
+    <div class="att-export" title="导出所选区间的出勤明细：平台单次最多 7 天，这里自动分段合并成一个 CSV">
+      <span class="ae-label">明细</span>
+      <input type="date" id="exp-start" aria-label="导出开始日期">
+      <span class="ae-tilde">~</span>
+      <input type="date" id="exp-end" aria-label="导出结束日期">
+      <button id="btn-exp-month" class="ghost" title="填入本月 1 号 ~ 今天">本月</button>
+      <button id="btn-exp-detail" class="ghost" title="导出所选区间的骑手 × 时段明细（自动按 7 天分段，合并成一个 CSV，Excel 可直接打开）">导出明细</button>
+    </div>
+    <button id="btn-today" class="ghost" title="切回今天（实时考勤快照）">今天</button>
+    <button id="btn-t1" class="ghost" title="切到 T-1（出勤统计历史时段明细）">T-1</button>
+    <span class="mode-tag" id="mode-tag">实时快照</span>
+    <button id="btn-refresh" class="primary">立即刷新</button>
+    <button id="btn-copy-image" class="primary" title="把出勤达成画面复制为高清 PNG，可直接粘贴到钉钉 / 微信；按住 Shift 点击则另存为 PNG 文件">复制图片</button>
+    <button id="btn-goto-assess" class="ghost" title="切回原来的考核看板（独立页面，互不干扰）">考核看板 ↗</button>
+    <button id="btn-channel" class="ghost">通道：直连</button>
+    <button id="btn-clean" class="ghost">纯净看板</button>
+  </div>
+</div>
+
+<div class="notice" id="notice" hidden></div>
+
+<div class="progress-wrap" id="progress-wrap">
+  <div class="progress"><div class="bar" id="bar"></div></div>
+  <span class="progress-text" id="progress-text">准备中…</span>
+</div>
+
+<!-- ============ 出勤达成看板画面（独立 PNG） ============ -->
+<main class="sheet" id="sheet">
+  <div class="doc-title">出勤达成 · 应排 / 实排 / 有效出勤</div>
+  <div class="doc-sub" id="doc-sub">考核日期 —&nbsp;&nbsp;&nbsp;&nbsp;生成时间 —</div>
+  <div class="doc-note" id="doc-note"><span class="src-note">数据源：排班统计（应排人数 / 排班人数）+ 实时考勤（排班状态 / 时段有效在线 / 时段完单）；</span>有效出勤按 KPI 时段标准双达标去重，全天按 6h / 18 单</div>
+
+  <div class="att-kpi" id="att-kpi"></div>
+  <div class="att-note" id="att-note"></div>
+
+  <div id="att-blocks">
+    <div class="att-block-title" id="att-title-real">实排达成</div>
+    <div class="att-block-title" id="att-title-due" hidden>应排达成</div>
+    <div class="att-switch" id="att-switch" role="tablist" aria-label="切换达成口径">
+      <button type="button" class="asw on" id="btn-view-real" data-view="real" role="tab"
+        aria-selected="true" title="有效出勤 ÷ 实排（排班人数）">实排达成</button>
+      <button type="button" class="asw" id="btn-view-due" data-view="due" role="tab"
+        aria-selected="false" title="有效出勤 ÷ 应排（应排人数）">应排达成</button>
+    </div>
+    <div class="tbl-scroll" id="wrap-real"><table class="tbl att" id="table3"></table></div>
+    <div class="tbl-scroll" id="wrap-due" hidden><table class="tbl att" id="table4"></table></div>
+
+    <!-- 炸班明细：一人一行 × 时段列的矩阵（v3.14.0），✓ 达标 / ✗ 炸班 / 空 = 没排该班 -->
+    <div class="fail-roster" id="fail-roster" hidden>
+      <div class="fr-head">
+        <div class="fr-title" id="fr-title">炸班明细</div>
+        <!-- 今天还没过完，全天按 6h / 18 单判定不准；默认关掉，想粗略看可手动打开 -->
+        <button type="button" class="fr-day" id="btn-roster-day" role="switch" aria-checked="false"
+          title="今天还没结束，全天按 6h / 18 单判定不准；默认关闭，打开后仅供参考">
+          <i class="fr-box" aria-hidden="true">✓</i><span>显示全天（未结束，不准）</span>
+        </button>
+      </div>
+      <div class="fr-note" id="fr-note"></div>
+      <div class="tbl-scroll">
+        <table class="tbl fr" id="table5"></table>
+      </div>
+    </div>
+  </div>
+
+  <div class="doc-foot">实排达成 = 有效出勤 ÷ 实排；应排达成 = 有效出勤 ÷ 应排（多排班可 &gt;100%，不封顶）　·　末列「时段排班率」= 11 时段加权（已结束看达成、T0 未开始看排班完成率）　·　上方页签切换两张表</div>
+  <div class="doc-foot small" id="doc-foot-small">注：考勤为当日实时快照，未结束班次的有效出勤会随时间补齐；两张表按当日排班实际班次动态生成列，宽表可左右滑动查看全部时段</div>
+</main>
+
+<footer id="foot-meta" class="foot-meta"></footer>
+
+<!-- 炸班明细弹窗：点击实排 / 应排表里的单元格打开。放在 #sheet 之外，不会被「复制图片」截进去 -->
+<div class="fail-modal" id="fail-modal" hidden>
+  <div class="fail-mask" data-close></div>
+  <div class="fail-panel" role="dialog" aria-modal="true" aria-labelledby="fail-title">
+    <div class="fail-head">
+      <div class="fail-head-text">
+        <div class="fail-title" id="fail-title">炸班明细</div>
+        <div class="fail-sub" id="fail-sub"></div>
+      </div>
+      <button class="fail-x" id="fail-x" type="button" title="关闭（Esc）" aria-label="关闭">×</button>
+    </div>
+    <div class="fail-tip" id="fail-tip"></div>
+    <div class="fail-body"><table class="fail-tbl" id="fail-tbl"></table></div>
+  </div>
+</div>
+
+<!-- 达标异常骑手弹窗（KPI 骑手日明细：全天出勤完成但骑手达标标准为 -） -->
+<div class="fail-modal" id="kpi-modal" hidden>
+  <div class="fail-mask" data-close></div>
+  <div class="fail-panel" role="dialog" aria-modal="true" aria-labelledby="kpi-title">
+    <div class="fail-head">
+      <div class="fail-head-text">
+        <div class="fail-title" id="kpi-title">达标异常骑手</div>
+        <div class="fail-sub" id="kpi-sub"></div>
+      </div>
+      <button class="fail-x" id="kpi-x" type="button" title="关闭（Esc）" aria-label="关闭">×</button>
+    </div>
+    <div class="fail-tip" id="kpi-tip"></div>
+    <div class="fail-body"><table class="fail-tbl" id="kpi-tbl"></table></div>
+  </div>
+</div>
+
+<!-- 班次异常追溯弹窗：点「T+1排班」里标红的班次打开，列近三天该班次的判定明细。
+     同样放在 #sheet 之外，不进入导出图 -->
+<div class="fail-modal" id="hist-modal" hidden>
+  <div class="fail-mask" data-close></div>
+  <div class="fail-panel" role="dialog" aria-modal="true" aria-labelledby="hist-title">
+    <div class="fail-head">
+      <div class="fail-head-text">
+        <div class="fail-title" id="hist-title">班次异常追溯</div>
+        <div class="fail-sub" id="hist-sub"></div>
+      </div>
+      <button class="fail-x" id="hist-x" type="button" title="关闭（Esc）" aria-label="关闭">×</button>
+    </div>
+    <div class="fail-tip" id="hist-tip"></div>
+    <div class="fail-body"><table class="fail-tbl" id="hist-tbl"></table></div>
+  </div>
+</div>
+
+<script src="shim.js"></script>
+<script src="daycache.js"></script>
+<script src="xlsx.js"></script>
+<script src="assess.js"></script>
+<script src="sync.js"></script>
+<script src="capture.js"></script>
+<script src="auto-refresh.js"></script>
+<script src="attendance.js"></script>
+</body>
+</html>
