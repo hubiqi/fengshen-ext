@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>当天履约质量 · T8 / 复合超时 / 坏单 / 背单上限</title>
+  <link rel="stylesheet" href="dashboard.css?v=3.58.96">
+  <link rel="stylesheet" href="fulfill.css?v=3.58.96">
+</head>
+<body class="fq-page">
+
+<div class="toolbar" id="toolbar">
+  <div class="tb-left">
+    <strong>当天履约质量</strong>
+    <span class="tb-ver" id="tb-ver"></span>
+    <span class="tb-sub" id="tb-sub">实时运单 · T8 准时率 / 单均复合超时 / 坏单 / 背单上限</span>
+    <span class="fq-state" id="fq-state"></span>
+  </div>
+  <div class="tb-right">
+    <div class="fq-dims" role="group" aria-label="维度切换">
+      <button class="fq-dim active" id="dim-agency" data-dim="agency" title="整商汇总">总商</button>
+      <button class="fq-dim" id="dim-area" data-dim="area" title="按商圈片查看">商圈片</button>
+      <button class="fq-dim" id="dim-site" data-dim="site" title="按站点查看">站点</button>
+      <button class="fq-dim" id="dim-rider" data-dim="rider" title="按骑手查看">骑手</button>
+    </div>
+    <input id="fq-search" class="fq-search" placeholder="搜索骑手姓名 / ID / 站点" aria-label="搜索骑手" hidden>
+    <button id="fq-live" class="ghost fq-live on" title="每 30 秒同步一次新单与在途状态，点一下暂停">实时中</button>
+    <button id="fq-export" class="ghost" title="导出当前维度的表格 CSV">导出 CSV</button>
+    <button id="fq-full" class="ghost" title="重新生成今天的运单导出（30~90 秒），用于首次取数或纠偏">全量导出</button>
+    <button id="btn-refresh" class="primary" title="立刻同步一次（补新单 + 刷在途状态，几秒完成）">立即刷新</button>
+  </div>
+</div>
+
+<div class="progress-wrap" id="progress-wrap" hidden>
+  <div class="progress"><div class="bar" id="bar"></div></div>
+  <span class="progress-text" id="progress-text">准备中…</span>
+</div>
+
+<div class="notice" id="notice" hidden></div>
+
+<main id="sheet">
+  <div class="fq-kpis" id="fq-kpis"></div>
+  <div class="fq-title" id="fq-title"></div>
+  <div class="tbl-scroll fq-scroll" id="fq-wrap"></div>
+  <div class="doc-foot small" id="fq-foot"></div>
+</main>
+
+<div class="fq-modal" id="fq-modal" hidden>
+  <div class="fq-modal-box" role="dialog" aria-modal="true">
+    <div class="fq-modal-head">
+      <div class="fq-modal-title-wrap">
+        <b id="fq-modal-title">明细</b>
+        <span id="fq-modal-sub"></span>
+      </div>
+      <button class="fq-modal-close" id="fq-modal-close" type="button" title="关闭">×</button>
+    </div>
+    <div class="fq-modal-sum" id="fq-modal-sum"></div>
+    <div class="fq-modal-body" id="fq-modal-body"></div>
+  </div>
+</div>
+
+<div class="fq-modal" id="fq-modal2" hidden>
+  <div class="fq-modal-box fq-modal-box2" role="dialog" aria-modal="true">
+    <div class="fq-modal-head">
+      <div class="fq-modal-title-wrap">
+        <b id="fq-modal2-title">运单详情</b>
+        <span id="fq-modal2-sub"></span>
+      </div>
+      <button class="fq-modal-close" id="fq-modal2-close" type="button" title="关闭">×</button>
+    </div>
+    <div class="fq-modal-body" id="fq-modal2-body"></div>
+  </div>
+</div>
+
+<div class="ql-media-mask" id="fq-media-mask" hidden>
+  <div class="ql-media-box">
+    <button class="ql-media-close" id="fq-media-close" type="button" title="关闭">×</button>
+    <div class="ql-media-body" id="fq-media-body"></div>
+    <div class="ql-media-cap" id="fq-media-cap"></div>
+  </div>
+</div>
+
+<script src="shim.js?v=3.58.96"></script>
+<script src="xlsx.js?v=3.58.96"></script>
+<script src="auto-refresh.js?v=3.58.96"></script>
+<script src="fulfill.js?v=3.58.96"></script>
+</body>
+</html>
