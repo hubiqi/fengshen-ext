@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>风神 · 远程前端</title>
+<style>
+  :root { --line: #E2E8F2; --muted: #64748B; --blue: #2F5597; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F5F7FB; color: #1F2937;
+    font: 13px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 16px 22px; background: #fff; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; }
+  .muted { color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #CBD5E1; }
+  .dot.ok { background: #16A34A; } .dot.bad { background: #DC2626; }
+  #status { margin-left: auto; color: var(--muted); font-size: 12px; }
+  main { max-width: 1020px; margin: 0 auto; padding: 20px 22px 60px; }
+  h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: #fff; border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px 16px; transition: border-color .15s, box-shadow .15s; }
+  a.card:hover { border-color: #93C5FD; box-shadow: 0 4px 16px rgba(47,85,151,.08); }
+  a.card b { display: block; font-size: 13.5px; margin-bottom: 4px; }
+  a.card span { color: var(--muted); font-size: 12px; }
+  .ic { font-size: 18px; margin-bottom: 6px; display: block; }
+  footer { margin-top: 24px; color: #94A3B8; font-size: 11.5px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>风神考核看板 · 远程前端</h1>
+  <span class="muted" id="ver"></span>
+  <span id="status">正在连接插件…</span>
+</header>
+<main>
+  <h2>核心看板</h2>
+  <div class="grid">
+    <a class="card" href="dashboard.html?v=3.58.98"><span class="ic">📊</span><b>考核看板</b><span>规划单量完成率 / 标2骑手 / 考核得分 / 时段矩阵</span></a>
+    <a class="card" href="attendance.html?v=3.58.98"><span class="ic">🗓️</span><b>出勤达成</b><span>应排 / 实排 / 有效出勤，炸班明细与明细导出</span></a>
+    <a class="card" href="quality.html?v=3.58.98"><span class="ic">🧭</span><b>质量运营</b><span>炸班次 / 坏单 / 违规单矩阵</span></a>
+    <a class="card" href="fulfill.html?v=3.58.98"><span class="ic">⏱️</span><b>当天履约质量</b><span>T8 准时率 / 单均复合超时 / 坏单 / 背单上限</span></a>
+  </div>
+  <h2>运营模块</h2>
+  <div class="grid">
+    <a class="card" href="workforce.html?v=3.58.98"><span class="ic">🚴</span><b>运力模块</b><span>骑手账单 × 人资 × 出勤 × 异常订单</span></a>
+    <a class="card" href="realtime.html?v=3.58.98"><span class="ic">📡</span><b>实时出勤</b><span>商圈片实时在线 / 异常骑手</span></a>
+    <a class="card" href="schedule.html?v=3.58.98"><span class="ic">📅</span><b>排班模块</b><span>时段缺口 / 排班率 / 时段权重</span></a>
+    <a class="card" href="rent.html?v=3.58.98"><span class="ic">🏠</span><b>物资租用</b><span>住宿 / 电动车登记、可绑定日历、按金额反算</span></a>
+    <a class="card" href="todo.html?v=3.58.98"><span class="ic">✅</span><b>今日待办</b><span>商站任务 / 台账 / 离职 / 健康证 / 车电审核</span></a>
+  </div>
+  <footer>
+    这份界面托管在远端，每次打开都是最新版；取数、存储、下载仍由插件代做。
+  </footer>
+</main>
+<script src="shim.js?v=3.58.98"></script>
+<script>
+(function () {
+  const dot = document.getElementById("dot");
+  const status = document.getElementById("status");
+  const ver = document.getElementById("ver");
+  function hello() {
+    return new Promise((resolve) => {
+      const id = Date.now() % 1e9;
+      const onMsg = (ev) => {
+        const m = ev.data || {};
+        if (m.__wb === true && m.id === id) { window.removeEventListener("message", onMsg); resolve(m); }
+      };
+      window.addEventListener("message", onMsg);
+      window.parent.postMessage({ __wb: true, id, type: "hello" }, "*");
+      setTimeout(() => { window.removeEventListener("message", onMsg); resolve(null); }, 5000);
+    });
+  }
+  hello().then((m) => {
+    if (m && m.ok) {
+      dot.className = "dot ok";
+      status.textContent = "已连上插件 v" + (m.data.version || "?");
+      ver.textContent = "v" + (m.data.version || "?");
+    } else {
+      dot.className = "dot bad";
+      status.textContent = "桥接未连通";
+    }
+  });
+})();
+</script>
+</body>
+</html>
