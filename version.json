@@ -1,0 +1,6 @@
+{
+  "version": "3.59.2",
+  "notes": "v3.59.2：①拍照扫描提速 —— 默认改为「快速」12 并发 / 60ms（约 4~8 倍），工具栏下拉可切「标准 4/250ms」「快速 12/60ms」「极速 20/0ms」，正在扫时切换会按新速度重启（已扫的不重复），限频退避阈值按速度自适应；②新增「拍照清单」按钮：导出运单号 / 站点ID / 商圈片 / 骑手ID / 骑手姓名 / 完单时间 / 是否拍照送达 / 送达·取货·到店照片链接 / 状态 CSV，可直接拿去批量脚本按 getOrderDetail 接口（POST，metas.teamid + params.teamId/trackingId）核对；照片链接随当天缓存落盘；③新增 queryTracking 原始字段探测：取数时把列表接口返回的字段名与 photo/pic/image 相关字段写到 window.__FQ_TRACKING_KEYS__ / window.__FQ_TRACKING_PHOTO__，若列表本身就带照片信息，就可把逐单扫描改成 80 页批量。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.59.2/fengshen-ext-v3.59.2.zip",
+  "published_at": "2026-12-11"
+}
