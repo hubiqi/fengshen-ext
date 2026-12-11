@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>指定日考核看板 · 规划单量完成率 &amp; 标2骑手占比</title>
+  <link rel="stylesheet" href="dashboard.css?v=3.59.3">
+</head>
+<body>
+
+<!-- 工具条：不属于看板画面，可一键隐藏为「纯净看板」 -->
+<div class="toolbar" id="toolbar">
+  <div class="tb-left">
+    <strong>风神考核看板</strong>
+    <span class="tb-ver" id="tb-ver"></span>
+    <span class="tb-sub" id="sub">正在读取当前浏览器登录态…</span>
+  </div>
+  <div class="tb-right">
+    <div class="date-pick">
+      <span>日期</span>
+      <button id="btn-prev-day" class="date-step" type="button" title="往前一天（更早）" aria-label="往前一天"></button>
+      <input type="date" id="date-picker" aria-label="考核日期">
+      <button id="btn-next-day" class="date-step" type="button" title="往后一天（更近）" aria-label="往后一天"></button>
+    </div>
+    <button id="btn-today" class="ghost" title="切回今天（实时考勤快照）">今天</button>
+    <button id="btn-t1" class="ghost" title="切到 T-1（出勤统计定稿明细）">T-1</button>
+    <span class="mode-tag" id="mode-tag">实时快照</span>
+    <button id="btn-refresh" class="primary">立即刷新</button>
+    <button id="btn-copy-image" class="primary" title="把看板画面复制为高清 PNG，可直接粘贴到钉钉 / 微信；按住 Shift 点击则另存为 PNG 文件">复制图片</button>
+    <button id="btn-channel" class="ghost">通道：直连</button>
+    <button id="btn-clean" class="ghost">纯净看板</button>
+    <button id="btn-full" class="ghost" title="清掉记住的站点范围并重新拉取（换账号 / 站点增减后用它重置）">重识站点</button>
+  </div>
+</div>
+
+
+
+<div class="notice" id="notice" hidden></div>
+
+
+
+<div class="progress-wrap" id="progress-wrap">
+  <div class="progress"><div class="bar" id="bar"></div></div>
+  <span class="progress-text" id="progress-text">准备中…</span>
+</div>
+
+<!-- ============ 以下为 1:1 复刻钉钉考核看板 PNG 的画面 ============ -->
+<main class="sheet" id="sheet">
+  <div class="doc-title">指定日考核看板 · 规划单量完成率 &amp; 标2骑手占比</div>
+  <div class="doc-sub" id="doc-sub">考核日期 —&nbsp;&nbsp;&nbsp;&nbsp;生成时间 —</div>
+  <div class="doc-note" id="doc-note">标2骑手 = 当日 完单≥门槛(UB26 / 其他24) 且 全天有效在线时长≥6h（实时考勤快照）；完单量取自考勤导出，片区「实际完单」= 该片区骑手全天完单合计</div>
+
+  <div class="tbl-scroll">
+    <table class="tbl t1" id="table1">
+      <colgroup>
+        <col style="width:228px"><col style="width:70px"><col style="width:70px">
+        <col style="width:96px"><col style="width:86px"><col style="width:90px">
+        <col style="width:70px"><col style="width:92px"><col style="width:84px">
+      </colgroup>
+    </table>
+  </div>
+
+  <div class="mat-title"><span id="mt-main">各商圈片 × 各时段 规划单量达成</span><span class="mt-note">（列=时段；子列=完单量 / 完单率；完单率=实际÷规划预估单量）</span></div>
+  <div class="scroll-hint">← 宽表可左右滑动查看全部时段 →</div>
+  <div class="tbl-scroll">
+    <table class="tbl t2" id="table2"></table>
+  </div>
+
+  <div class="doc-foot">计分：完成率40% / 标二占比60%。完成率 ≥105→100, 100-105→90-100线性, 90-100→60-90线性, &lt;90→0；标二占比 ≥90→100, 80-90→80-90线性, 70-80→0-80线性, &lt;70→0</div>
+  <div class="doc-foot small" id="doc-foot-small">注：考勤为当日实时快照，上午时段有效在线时长普遍未满6h，6h口径在上午偏低；时段矩阵按当日排班实际班次动态生成（班次时间区间取自 KPI 11 时段标准），落在未排班时段的完单不计入矩阵、但仍计入实际完单。完整考核以当日结束/次日刷新后为准</div>
+</main>
+
+<!-- 附加：与钉钉文字播报同口径生成，不属于 PNG 画面 -->
+<section class="extra" id="broadcast-panel">
+  <div class="extra-head">考核进度播报 <span class="hint">与钉钉文字播报同口径（整商 + 各片区完成率由低到高 + 最低片区）</span></div>
+  <div id="broadcast"><span class="muted">加载中…</span></div>
+</section>
+
+<footer id="foot-meta" class="foot-meta"></footer>
+
+<script src="shim.js?v=3.59.3"></script>
+<script src="daycache.js?v=3.59.3"></script>
+<script src="xlsx.js?v=3.59.3"></script>
+<script src="assess.js?v=3.59.3"></script>
+<script src="sync.js?v=3.59.3"></script>
+<script src="capture.js?v=3.59.3"></script>
+<script src="auto-refresh.js?v=3.59.3"></script>
+<script src="dashboard.js?v=3.59.3"></script>
+</body>
+</html>

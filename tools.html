@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工具 · 考勤明细 / 离职申请导出</title>
+  <link rel="stylesheet" href="tools.css?v=3.59.3">
+</head>
+<body>
+
+<header class="tl-bar">
+  <div class="tl-bar-l">
+    <strong>工具</strong>
+    <span class="tl-ver" id="tb-ver"></span>
+    <span class="tl-sub" id="tl-sub">考勤明细 · 离职申请 批量导出</span>
+  </div>
+  <div class="tl-bar-r">
+    <button id="tl-channel" class="ghost" type="button" title="取数通道：直连 / 静默桥接（直连失败会自动切换）">通道：直连</button>
+    <button id="tl-newtab" class="ghost" type="button" title="在独立标签页打开本工具">↗ 新标签</button>
+  </div>
+</header>
+
+<main class="tl-wrap">
+  <div class="tl-tabs" role="tablist">
+    <button class="tl-tab on" id="tl-tab-att" type="button" role="tab" aria-selected="true">考勤明细导出</button>
+    <button class="tl-tab" id="tl-tab-resign" type="button" role="tab" aria-selected="false">离职申请导出</button>
+  </div>
+
+  <section class="tl-card" id="tl-card-att">
+    <div class="tl-head">
+      <h1>考勤明细批量导出</h1>
+      <p>平台「出勤统计 → 导出明细数据」单次最多 7 天。这里按 7 天自动分段拉取并合并成一个 CSV，Excel 直接打开。</p>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">时间区间</span>
+      <input type="date" id="tl-start" aria-label="开始日期">
+      <span class="tl-tilde">~</span>
+      <input type="date" id="tl-end" aria-label="结束日期">
+      <button class="ghost" id="tl-quick-7" type="button">最近 7 天</button>
+      <button class="ghost" id="tl-quick-month" type="button">本月</button>
+      <button class="ghost" id="tl-quick-last" type="button">上月</button>
+      <span class="tl-days" id="tl-days"></span>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">站点</span>
+      <div class="tl-sites">
+        <button class="tl-site-btn" id="tl-site-btn" type="button">正在读取站点…</button>
+        <div class="tl-pop" id="tl-site-pop" hidden>
+          <div class="tl-pop-head">
+            <input id="tl-site-search" placeholder="搜索站点名称 / ID">
+            <button class="ghost" id="tl-site-all" type="button">全选</button>
+            <button class="ghost" id="tl-site-none" type="button">清空</button>
+          </div>
+          <div class="tl-site-list" id="tl-site-list"></div>
+          <div class="tl-pop-foot">
+            <span id="tl-site-count"></span>
+            <button class="primary" id="tl-site-ok" type="button">确定</button>
+          </div>
+        </div>
+      </div>
+      <span class="tl-hint" id="tl-site-hint"></span>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">导出</span>
+      <button class="primary" id="tl-run" type="button">开始导出</button>
+      <button class="ghost" id="tl-cancel" type="button" hidden>停止</button>
+      <span class="tl-status" id="tl-status"></span>
+    </div>
+
+    <div class="tl-prog" id="tl-prog" hidden>
+      <div class="tl-prog-bar"><i id="tl-bar-fill"></i></div>
+      <div class="tl-prog-text" id="tl-prog-text"></div>
+    </div>
+
+    <div class="tl-log" id="tl-log"></div>
+
+    <div class="tl-note" id="tl-note">
+      <b>口径</b>：数据来自「出勤统计 → 导出明细数据」（<code>exportStatisticsDetail/1.0</code>），列与平台导出一致；
+      单次请求 7 天、段间自动限速，合并后只下载一个 CSV。今天的数据一般 T+1 才结算，当天可能为空或不完整；
+      有效时长 / 是否达成等口径以平台为准，本工具不做二次判定。同一位骑手若同时挂在多个站点下，
+      平台明细本来就会逐站各出一行（常见于「休」在 A 站、「未排班」在 B 站），本工具按原样合并、不去重。
+    </div>
+  </section>
+
+  <section class="tl-card" id="tl-card-resign" hidden>
+    <div class="tl-head">
+      <h1>离职申请导出</h1>
+      <p>读取「离职审核（新）」的全部申请，按站点 / 状态 / 发起日期 / 关键词筛选后导出 CSV；手机号沿用平台返回的脱敏结果。</p>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">筛选</span>
+      <select id="rs-site" aria-label="站点"><option value="">全部站点</option></select>
+      <select id="rs-status" aria-label="申请状态"><option value="">全部状态</option></select>
+      <input id="rs-kw" placeholder="姓名 / 骑手ID / 手机号" aria-label="关键词">
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">发起日期</span>
+      <input type="date" id="rs-start" aria-label="发起开始日期">
+      <span class="tl-tilde">~</span>
+      <input type="date" id="rs-end" aria-label="发起结束日期">
+      <button class="ghost" id="rs-clear-date" type="button">清空</button>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">导出</span>
+      <button class="ghost" id="rs-refresh" type="button">刷新数据</button>
+      <button class="primary" id="rs-run" type="button">导出 CSV</button>
+      <span class="tl-status" id="rs-status-text"></span>
+    </div>
+
+    <div class="tl-sum" id="rs-sum">正在读取离职申请…</div>
+    <div class="tl-log" id="rs-log"></div>
+
+    <div class="tl-note">
+      <b>口径</b>：数据来自「离职审核（新）」（<code>knightSepAgrmtFsWeb.listPage/1.0</code>），按发起时间倒序，一次读取全部页；
+      CSV 共 13 列（发起时间 / 所属站点 / 站点ID / 骑手ID / 骑手姓名 / 手机号 / 期望离职时间 / 协议离职时间 / 申请状态 / 状态码 / 离职原因 / 员工ID / 组织编码）。
+      「期望离职时间」是骑手申请时填的，「协议离职时间」是审核确认后的实际离职日期，两者常相差几天。
+      本页只导出「离职审核（新）」列表，不含「离职记录」归档；手机号平台返回时已脱敏（如 180*****430）。
+    </div>
+  </section>
+</main>
+
+<script src="shim.js?v=3.59.3"></script>
+<script src="xlsx.js?v=3.59.3"></script>
+<script src="tools.js?v=3.59.3"></script>
+</body>
+</html>

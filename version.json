@@ -1,0 +1,6 @@
+{
+  "version": "3.59.3",
+  "notes": "v3.59.3：修复「切到快速后拍照送达率反而更慢」—— 根因是详情接口走通用 apiFull，命中 303 会单请求连做 5 次长退避（累计约 20 秒），12 并发一撞限频整体吞吐反而崩掉；现改为详情专用通道：限频只回传标记、不做长退避，扫描器用全局令牌桶统一处理（所有 worker 一起退避 3s→6s→…封顶 30s，并把并发自动减半、成功后逐步恢复）；修复高并发下多个 worker 抢最后一单导致 undefined 的竞态；卡片上显示当前速度与限频降速次数。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.59.3/fengshen-ext-v3.59.3.zip",
+  "published_at": "2026-12-11"
+}
