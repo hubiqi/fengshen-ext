@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>运力模块 · 骑手账单 / 人资 / 出勤 / 异常订单</title>
+  <link rel="stylesheet" href="dashboard.css?v=3.59.4">
+  <link rel="stylesheet" href="workforce.css?v=3.59.4">
+</head>
+<body class="wf-page">
+
+<!-- 工具条：不属于导出画面，可一键隐藏为「纯净看板」 -->
+<div class="toolbar" id="toolbar">
+  <div class="tb-left">
+    <strong>运力模块</strong>
+    <span class="tb-ver" id="tb-ver"></span>
+    <div class="wf-view-tabs" id="wf-view-tabs" role="tablist" aria-label="运力模块子模块">
+      <button type="button" class="wf-view-tab active" data-view="bill" role="tab" aria-selected="true">骑手账单</button>
+      <button type="button" class="wf-view-tab" data-view="hr" role="tab" aria-selected="false">三方人资监控</button>
+    </div>
+    <span class="tb-sub" id="sub">正在读取当前浏览器登录态…</span>
+    <span class="wf-state" id="wf-state"></span>
+  </div>
+  <div class="tb-right">
+    <div class="date-pick month-pick">
+      <span class="dp-label">账单月份</span>
+      <button id="btn-prev-month" class="date-step" type="button" title="上一个月" aria-label="上一个月"></button>
+      <input type="month" id="month-picker" aria-label="账单月份" title="点击选择月份；也可用左右按钮逐月切换">
+      <button id="btn-next-month" class="date-step" type="button" title="下一个月" aria-label="下一个月"></button>
+    </div>
+    <button id="btn-this-month" class="ghost date-quick" title="切回当前月份"><span class="dq-dot"></span>本月</button>
+    <input type="search" id="wf-search" class="wf-input" placeholder="搜姓名 / 骑手id / 站点 / 账单ID" aria-label="搜索">
+    <select id="wf-site" class="wf-select" aria-label="按站点筛选"><option value="">全部站点</option></select>
+    <select id="wf-third" class="wf-select bill-only" aria-label="按三方人资筛选">
+      <option value="">三方人资：全部</option>
+      <option value="yes">只看三方人资</option>
+      <option value="no">只看非三方</option>
+    </select>
+    <!-- v3.54.0：三方人资监控专属筛选（不进入导出图） -->
+    <select id="hr-company" class="wf-select hr-only" aria-label="按人资商筛选" hidden><option value="">人资商：全部</option></select>
+    <select id="hr-status" class="wf-select hr-only" aria-label="按结算状态筛选" hidden>
+      <option value="">结算状态：全部</option>
+      <option value="待确认">待确认</option>
+      <option value="成功">成功</option>
+      <option value="结算完成">结算完成</option>
+    </select>
+    <label class="hr-only hr-check" hidden><input type="checkbox" id="hr-pending"> 只看未达标</label>
+    <button id="btn-hr-target" class="ghost hr-only" title="设置「结算剩余达标天数」的达标门槛" hidden>结算标准 16天</button>
+    <button id="btn-hr-price" class="ghost hr-only" title="设置待确认骑手的待结算每人单价（默认 2500 元）" hidden>待结算单价 2500元</button>
+    <select id="scale-mode" class="wf-select bill-only" aria-label="有效出勤判定口径" title="「N天有效出勤规模」与「在职规模」按什么判定有效">
+      <option value="any">有效出勤：有效时长或完单</option>
+      <option value="both">有效出勤：两者都要</option>
+      <option value="achieved">有效出勤：达成标记</option>
+    </select>
+    <button id="btn-scale-settings" class="ghost bill-only" title="设置「有效出勤规模」「在职规模」的统计天数与「今日首跑」的对比天数">规模设置</button>
+    <button id="btn-refresh" class="primary">立即刷新</button>
+    <button id="btn-freeze" class="ghost bill-only" title="自定义冻结左侧列：可指定一列或几列，表头始终冻结">冻结列 (2)</button>
+    <button id="btn-clear-view" class="ghost" title="清除表头排序与列筛选（按当前子模块清除）">清除排序/筛选</button>
+    <button id="btn-export-csv" class="ghost" title="导出 CSV（含账单ID；页面与复制图片都不显示这一列）">导出 CSV</button>
+    <button id="btn-copy-image" class="primary" title="把运力模块画面复制为高清 PNG，可直接粘贴到钉钉 / 微信；按住 Shift 点击则另存为 PNG 文件">复制图片</button>
+    <button id="btn-hr-newtab" class="ghost" title="在独立标签页打开当前子模块（三方人资监控 / 骑手账单）">↗ 新标签打开</button>
+    <button id="btn-hr-full" class="ghost" title="浏览器全屏显示（等同 F11），再点退出">⛶ 全屏</button>
+    <button id="btn-clean" class="ghost">纯净看板</button>
+  </div>
+</div>
+
+<div class="notice" id="notice" hidden></div>
+
+<div class="progress-wrap" id="progress-wrap">
+  <div class="progress"><div class="bar" id="bar"></div></div>
+  <span class="progress-text" id="progress-text">准备中…</span>
+</div>
+
+<!-- ============ 运力模块画面（独立 PNG） ============ -->
+<main class="sheet" id="sheet">
+  <div class="doc-title" id="doc-title">运力模块 · 骑手账单 × 人资 × 出勤 × 异常订单</div>
+  <div class="doc-sub" id="doc-sub">账单月份 —&nbsp;&nbsp;&nbsp;&nbsp;生成时间 —</div>
+  <div class="doc-note" id="doc-note"><span class="src-note">数据源：骑手账单管家 → 账单查询 ＋ 人资综合服务 → 成员管理（全部状态）＋ 招募缺口管理 → 线索结果明细 ＋ 出勤统计 → 明细数据（本月）＋ KPI管理 → 考核运单明细（仅 6 类异常订单）；</span>账单主表按骑手 id 合并，一行一条账单；出勤与问题订单按「骑手 id ＋ 站点 id」归集</div>
+
+  <!-- ============ 子模块一：骑手账单（原主表） ============ -->
+  <section id="bill-block">
+  <div class="wf-scale" id="wf-scale">
+    <div class="wf-scale-title" id="wf-scale-title">规模汇总</div>
+    <table class="tbl wf-scale-table" id="wf-scale-table"></table>
+    <div class="wf-scale-note" id="wf-scale-note"></div>
+  </div>
+
+  <div class="wf-summary" id="wf-summary"></div>
+  <div class="wf-note" id="wf-note"></div>
+
+  <div class="tbl-scroll wf-scroll" id="wf-scroll">
+    <table class="tbl wf" id="wf-table"></table>
+  </div>
+
+  <div class="doc-foot">一行 = 一条账单；同一骑手跨站会产生多条账单。账单ID 默认不显示，仅在「导出 CSV」时带出；绑定扣款 = 住宿费用 ＋ 车辆租金；取分离 / 送分离单量取自账单的「一口价单量明细」。</div>
+  <div class="doc-foot small" id="doc-foot-small">本月班次异常数取系统「未达成」标记（除全天）；本月跑单天数 = 本月出勤明细「全天」行完单量 &gt; 0 的天数（按骑手id＋站点id 归集）；首跑时间只给本月入职骑手；物流责 / 投诉 / 差评 / 提前点 / 索赔 / 高笔单未完成单按考核运单明细里的「是否XX单」列计数（索赔按列原值，含同时提前点的单；高笔单须同时命中物流责取消单）；本月违规处罚跳过「超时」类后，用运单号批量回查考核运单明细确认坏单标签（申诉成功的单不再整单剔除，由 KPI 列判定）；出勤与坏单按「骑手 id ＋ 站点 id」各站分开计。</div>
+  </section>
+
+  <!-- ============ 子模块二：三方人资监控（v3.54.0） ============ -->
+  <section id="hr-block" hidden>
+    <div class="hr-summary" id="hr-summary"></div>
+    <div class="hr-note" id="hr-note"></div>
+
+    <!-- v3.57.0：结算流失预警卡片（重点盯「达标前后别走」） -->
+    <div class="hr-risk" id="hr-risk"></div>
+
+    <!-- v3.57.0：按人资商结算分析（全量口径，不随上方表格筛选变化） -->
+    <section class="hr-analysis" id="hr-analysis">
+      <div class="hr-analysis-head">
+        <h3>人资商结算分析</h3>
+        <span class="hr-analysis-tools">
+          <button type="button" id="btn-hr-analysis-csv" class="ghost" title="把按人资商的结算分析导出为 CSV">导出分析 CSV</button>
+        </span>
+      </div>
+      <div class="tbl-scroll hr-analysis-scroll">
+        <table class="tbl hr-analysis" id="hr-analysis-table"></table>
+      </div>
+      <div class="hr-analysis-note" id="hr-analysis-note"></div>
+    </section>
+
+    <div class="tbl-scroll hr-scroll" id="hr-scroll">
+      <table class="tbl hr" id="hr-table"></table>
+    </div>
+
+    <div class="doc-foot" id="hr-foot">一行 = 一个结算批次（骑手 × 结算月），同一骑手有多个结算月会显示多行，结算金额只算该批次自己的金额。「结算达标天数」门槛可在工具条「结算标准」里修改；达标天数 / 达标单量 / 结算金额取线索结果明细的系统结算字段（结算金额只对归因状态「成功 / 结算完成」且金额 &gt; 0 的骑手显示，否则显示「—」），本月班次异常数与 6 类坏单跟随账单月份。「结算预警」按风险优先级只打一个主状态：结算后≤7天离职 / 结算后离职 / 离职未结算 / 待结算达标 / 已达标未结算 / 即将达标；只有归因状态「成功 / 结算完成」且结算金额 > 0 并已离职才叫「结算后离职」，状态成功但金额为 ¥0 或仍是「待确认」的已离职骑手统一标「离职未结算」；上方预警卡片可点击筛选。</div>
+    <div class="doc-foot small" id="hr-foot-small">口径：人资商 = 线索结果明细 headHunterCompanyName；站点 = 归属站点（resultTeamName）；是否在职 / 入职 / 离职取成员管理·全部；首跑时间取本月出勤明细里首个「全天」完单 &gt; 0 的日期（历史月份不在本月明细里则显示「—」）；达标天数 = effectiveRetentionDays（系统有效留存天数）；达标单量 = finishOrderNum（系统结算完单量）；结算剩余达标天数 = max(0, 结算标准 − 达标天数)，已出结算档位 / 达标天数已过门槛且账单未确认的显示「已达标」，只有结算金额 &gt; 0 的才显示「已结算」，账单状态「成功 / 结算完成」但金额为 0 的账单已确认、直接显示「未达标」；本月班次异常数 = 出勤明细除「全天」外「是否达成=未达成」的班次数；物流责 / 投诉 / 差评 / 提前点 / 索赔 / 高笔单未完成单 = 考核运单明细 6 类异常订单计数（索赔按列原值，含同时提前点的单；高笔单须同时命中物流责取消单）（与骑手账单、质量运营同口径）。T-3 / T-2 / T-1 单量 = 本月出勤明细里对应日期「全天」行的完单量（按「骑手id＋站点id＋日期」归集，无记录为 0 单），基准日为当月今天、历史月为该月最后一天，三列分别是基准日往前 3 / 2 / 1 个自然日；概览卡片可点击直接筛选（差 ≤5 天、离职未达标等，再点一次取消），卡片数字不受自身筛选影响。表头点 ▾ 可按该列取值多选筛选，候选值随其它筛选联动，可与搜索 / 站点 / 人资商 / 结算状态 / 只看未达标 / 概览卡片叠加；筛选只影响当前视图，导出 CSV 与复制图片按筛选后的结果出表。已结算 = 归因状态「成功 / 结算完成」且结算金额 &gt; 0（账单已确认但金额为 0 的按不达标处理），待结算 = 归因状态「待确认」；「结算后离职」只统计真正已结算且已离职的骑手，已离职但未真正结算的统一算「离职未结算」，不混算；人资商结算分析按全量结算批次计算、不随上方表格筛选变化（人数类指标按骑手去重，结算金额 / 订单按批次累加）：已结算单均成本 = 结算金额 ÷（已结算骑手总单量 + 未结算且已离职骑手单量），待结算单均成本 =（待确认且有效留存 ≥7 天人数 × 待结算单价）÷ 待确认骑手订单量，待结算单价默认 2500 元、可在工具条修改并立即重算；结算后离职天数按结算批次时间（取不到用结算月最后一天）与离职时间计算。全部数据复用运力模块已取到的五份明细，切换子模块不产生任何额外请求。</div>
+  </section>
+</main>
+
+<footer id="foot-meta" class="foot-meta"></footer>
+
+<!-- 表头筛选 / 冻结列浮层：挂在 body 上，不进入 #sheet，因此不会出现在导出图里 -->
+<div class="wf-pop" id="wf-pop" hidden></div>
+
+<!-- v3.54.0 三方人资监控：结算达标天数标准（挂在 body 上，不进导出图） -->
+<div class="wf-pop hr-target-pop" id="hr-target" hidden>
+  <div class="wf-pop-head"><span>结算达标天数标准</span><button type="button" id="hrt-close" title="关闭">×</button></div>
+  <div class="hrt-row">
+    <label for="hrt-days">结算达标天数</label>
+    <input id="hrt-days" class="wf-input hrt-n" type="number" min="1" max="90" step="1" value="16" aria-label="结算达标天数">
+    <span class="ss-hint">真机结算档位（level）从系统「有效留存天数 = 16」起出现，故默认 16 天。「结算剩余达标天数 = 标准 − 达标天数」，修改后立即重算、不重新取数。</span>
+  </div>
+  <div class="ss-note" id="hrt-note"></div>
+  <div class="wf-pop-foot">
+    <span class="hint">设置记在本机，刷新后保留</span>
+    <span>
+      <button type="button" id="hrt-reset" class="ghost">恢复默认</button>
+      <button type="button" id="hrt-apply" class="primary">保存并重算</button>
+    </span>
+  </div>
+</div>
+
+<!-- v3.57.0 三方人资监控：待结算每人单价（挂在 body 上，不进导出图） -->
+<div class="wf-pop hr-target-pop" id="hr-price" hidden>
+  <div class="wf-pop-head"><span>待结算单价</span><button type="button" id="hrp-close" title="关闭">×</button></div>
+  <div class="hrt-row">
+    <label for="hrp-price">每人单价</label>
+    <input id="hrp-price" class="wf-input hrt-n" type="number" min="1" max="100000" step="100" value="2500" aria-label="待结算每人单价">
+    <span class="ss-hint">待结算单均成本 =（归因状态=待确认且有效留存 ≥7 天的骑手数 × 单价）÷（归因状态=待确认的骑手订单量）。修改后立即重算，不重新取数。</span>
+  </div>
+  <div class="ss-note" id="hrp-note"></div>
+  <div class="wf-pop-foot">
+    <span class="hint">设置记在本机，刷新后保留</span>
+    <span>
+      <button type="button" id="hrp-reset" class="ghost">恢复默认 2500</button>
+      <button type="button" id="hrp-apply" class="primary">保存并重算</button>
+    </span>
+  </div>
+</div>
+
+<!-- v3.34.0 规模统计口径设置 / v3.35.0 首跑对比天数：挂在 body 上，不进入 #sheet，导出图里不会出现按钮 / 浮层 -->
+<div class="wf-pop wf-scale-settings" id="scale-settings" hidden>
+  <div class="wf-pop-head"><span>规模统计口径设置</span><button type="button" id="ss-close" title="关闭">×</button></div>
+  <div class="ss-row">
+    <label for="ss-days">有效出勤规模</label>
+    <select id="ss-days" class="wf-select" aria-label="有效出勤规模统计天数"></select>
+    <span class="ss-hint">默认近 5 天，可选 1–10 天。应用后统计区间自动设为 T-N ~ T-1，表头「N天有效出勤规模」跟着变。</span>
+  </div>
+  <div class="ss-row">
+    <label for="ss-onjob-days">在职规模</label>
+    <select id="ss-onjob-days" class="wf-select" aria-label="在职规模统计天数"></select>
+    <span class="ss-hint">默认近 7 天，可选 3–15 天。固定取 T-N ~ T-1 考勤明细里「全天」行有效出勤去重。</span>
+  </div>
+  <div class="ss-row">
+    <label for="ss-near-days">近 N 天指标</label>
+    <select id="ss-near-days" class="wf-select" aria-label="近 N 天指标统计天数"></select>
+    <span class="ss-hint">默认 7 天，可选 1–30。控制「近N天入职 / 首跑 / 离职 / 流失」四列的窗口：T-N ~ T-1（不含今天）。</span>
+  </div>
+  <div class="ss-row">
+    <label for="ss-first-days">今日首跑</label>
+    <select id="ss-first-days" class="wf-select" aria-label="今日首跑对比天数"></select>
+    <span class="ss-hint">默认近 14 天，可选 1–30 天。今日完单&gt;0 的骑手，对比 T-N ~ T-1 从未有完单的才算「新增」；按骑手全局对比，换站点不算新增。</span>
+  </div>
+  <div class="ss-note" id="ss-note"></div>
+  <div class="wf-pop-foot">
+    <span class="hint">天数设置记在本机，刷新后保留</span>
+    <span>
+      <button type="button" id="ss-cancel" class="ghost">取消</button>
+      <button type="button" id="ss-apply" class="primary">应用</button>
+    </span>
+  </div>
+</div>
+
+<!-- v3.35.0 今日首跑逐人判定明细：点汇总表「今日首跑」表头打开；挂在 body 上，不进导出图 -->
+<div class="wf-pop wf-scale-first" id="scale-first-pop" hidden>
+  <div class="wf-pop-head"><span>今日首跑 · 逐人判定明细</span><button type="button" id="sfd-close" title="关闭">×</button></div>
+  <div class="sfd-sum" id="sfd-sum"></div>
+  <input id="sfd-search" class="sfd-search" type="search" placeholder="按姓名 / 骑手ID / 商圈片搜索，例如：苏永康" aria-label="搜索首跑骑手">
+  <div class="sfd-wrap">
+    <table class="tbl sfd-table">
+      <thead><tr><th>骑手</th><th>今日所在商圈片</th><th>人资商</th><th>今日完单</th><th>判定</th><th>原因</th></tr></thead>
+      <tbody id="sfd-body"></tbody>
+    </table>
+  </div>
+  <div class="wf-pop-foot">
+    <span class="hint">口径：今日完单&gt;0 且 T-N~T-1 从未有完单（按骑手全局对比、排除离职）</span>
+    <button type="button" id="sfd-done" class="ghost">关闭</button>
+  </div>
+</div>
+
+<!-- v3.37.0 手动增减：在职规模 / 有效出勤规模 单元格右键打开；挂在 body 上，不进导出图 -->
+<div class="wf-pop wf-scale-adj" id="scale-adj" hidden>
+  <div class="wf-pop-head"><span id="adj-title">手动调整</span><button type="button" id="adj-close" title="关闭">×</button></div>
+  <div class="ss-note" id="adj-sum"></div>
+  <div class="adj-row">
+    <label for="adj-n">增减人数</label>
+    <input id="adj-n" class="wf-input adj-n" type="number" min="1" max="999" step="1" value="1" aria-label="增减人数">
+    <button type="button" id="adj-plus" class="primary">增加</button>
+    <button type="button" id="adj-minus" class="ghost">减少</button>
+  </div>
+  <div class="wf-pop-foot">
+    <span class="hint">按 W 周 + 商圈片记在本机，汇总行自动合计</span>
+    <button type="button" id="adj-reset" class="ghost">清零</button>
+  </div>
+</div>
+
+<!-- v3.37.0 骑手明细：点今日入职 / 今日首跑 / 今日离职的数字打开；挂在 body 上，不进导出图 -->
+<div class="wf-pop wf-scale-first wf-scale-people" id="scale-people" hidden>
+  <div class="wf-pop-head"><span id="sp-title">骑手明细</span><button type="button" id="sp-close" title="关闭">×</button></div>
+  <div class="sfd-sum" id="sp-sum"></div>
+  <input id="sp-search" class="sfd-search" type="search" placeholder="按姓名 / 骑手ID / 商圈片搜索" aria-label="搜索骑手">
+  <div class="sfd-wrap">
+    <table class="tbl sfd-table">
+      <thead><tr><th>骑手</th><th>骑手ID</th><th>商圈片</th><th>人资商</th><th title="离职申请里的「期望离职时间」">预离职时间</th><th id="sp-col4">时间</th><th id="sp-col5" hidden>流失前 7 天完单</th></tr></thead>
+      <tbody id="sp-body"></tbody>
+    </table>
+  </div>
+  <div class="wf-pop-foot">
+    <span class="hint" id="sp-hint"></span>
+    <button type="button" id="sp-done" class="ghost">关闭</button>
+  </div>
+</div>
+
+<script src="shim.js?v=3.59.4"></script>
+<script src="capture.js?v=3.59.4"></script>
+<script src="daycache.js?v=3.59.4"></script>
+<script src="xlsx.js?v=3.59.4"></script>
+<script src="auto-refresh.js?v=3.59.4"></script>
+<script src="workforce.js?v=3.59.4"></script>
+</body>
+</html>
