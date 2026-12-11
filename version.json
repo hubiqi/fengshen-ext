@@ -1,0 +1,6 @@
+{
+  "version": "3.59.0",
+  "notes": "v3.59.0：运单详情新增「拍照送达」标记与取送环节照片提取 —— ①状态条显示「已拍照送达 · N 张」/「拍照送达异常」/「未拍照送达」，按送达环节正常照片判断；②到取送照片区加「拍照情况：送达 / 取货 / 到店 · 合计 N 张」；③新增可编程接口 `__FQ__.photoInfoOf(详情)`、`__FQ__.orderPhotos(运单号, 站点ID)`、`__FQ__.orderPhotoFlags(运单号数组, {concurrency,gapMs,force})`，返回各环节「有没有拍 + 正常/异常照片链接」，http 自动升 https，单运单结果缓存 10 分钟，批量默认 3 并发、每条间隔 120ms；④表格 / 导出暂不加列，等确认口径后再接。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.59.0/fengshen-ext-v3.59.0.zip",
+  "published_at": "2026-12-11"
+}
