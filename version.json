@@ -1,0 +1,6 @@
+{
+  "version": "3.61.1",
+  "notes": "v3.61.1：按 ego lite 浏览器真机核实的 knightcontrollist 返回格式修正解析 —— 真机 `knightControlReasonMap` 的值是字符串数组（如 [\"账号状态不可用\",\"拉灰中\"]），旧版只按字符串/对象解析会显示成 JSON 串；现支持数组（分号拼接、识别账号不可用/拉灰/封禁等状态、提取其中的时间）。真机这批状态大多不带封禁起止时间，因此班次异常原因改为：有封禁时段且命中班次时写时段，只有状态原因时显示「骑手状态：…（无具体时间）」，不再误显示空值。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.61.1/fengshen-ext-v3.61.1.zip",
+  "published_at": "2026-12-13"
+}
