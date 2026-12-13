@@ -1,0 +1,6 @@
+{
+  "version": "3.61.2",
+  "notes": "v3.61.2：按 ego lite 真机花名册字段修正骑手背单口径 —— 「目前背单」取实际生效上限 maxLoads，「默认背单」取正常天气上限 normalWeatherMaxLoads，「调整」= 当前 − 默认（旧版误用 manualSetMaxLoads 当当前、maxLoads 当默认，导致默认值不准）；骑手维度单元格显示如 9 / 默认 6 / +3，CSV 同步带「默认背单 / 背单调整」两列，KPI 背单上限合计也改按 maxLoads 求和。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.61.2/fengshen-ext-v3.61.2.zip",
+  "published_at": "2026-12-13"
+}
