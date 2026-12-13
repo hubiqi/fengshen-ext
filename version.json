@@ -1,0 +1,6 @@
+{
+  "version": "3.61.0",
+  "notes": "v3.61.0：新增骑手违规状态（封禁）取数并用于班次异常原因 —— 数据源为风神「骑手列表」页同款接口 `xtop.lpdcs.skyeye.knight.knightcontrollist/1.0`（POST，metas.teamid + request.teamId/knightIds → knightControlReasonMap），新增公共模块 knightcontrol.js：解析正常/异常/封禁状态与封禁起止时间，按天缓存 10 分钟到 chrome.storage.local，质量运营与出勤达成共用（同一批骑手只请求一次）；①质量运营「炸班次」骑手明细新增「违规状态 / 封禁时间」列，封禁时段落在班次内自动标红写出；②出勤达成「炸班明细」未达标原因列自动匹配封禁时间并标红说明。http 时间戳、纯字符串封禁描述均可解析。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.61.0/fengshen-ext-v3.61.0.zip",
+  "published_at": "2026-12-13"
+}
