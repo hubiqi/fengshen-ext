@@ -1,0 +1,6 @@
+{
+  "version": "3.65.0",
+  "notes": "v3.65.0：超时明细里的运单ID改为打开风神原生运单详情（新标签）—— 地址 `https://ly-cctv.faas.ele.me/#/detail?teamId=<站点ID>&trackingId=<运单号>`，已在 ego lite 真机核对（与平台点运单号看到的「配送完成 / 五段时效」完全一致）；坏单明细的运单ID仍保留插件弹层（照片 / 异常报备 / 申诉详情）。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.65.0/fengshen-ext-v3.65.0.zip",
+  "published_at": "2026-12-14"
+}
