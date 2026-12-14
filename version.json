@@ -1,0 +1,6 @@
+{
+  "version": "3.65.1",
+  "notes": "v3.65.1：超时明细运单ID改为在插件内弹窗内嵌风神原生运单详情（不再跳新标签）—— iframe 地址 ly-cctv.faas.ele.me/#/detail?teamId=&trackingId=，弹窗可点 × / 点遮罩 / Esc 关闭；ego lite 实测原生「配送完成 / 五段时效」在弹窗内正常显示。坏单明细运单ID仍保留插件弹层。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.65.1/fengshen-ext-v3.65.1.zip",
+  "published_at": "2026-12-14"
+}
