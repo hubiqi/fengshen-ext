@@ -1,0 +1,6 @@
+{
+  "version": "3.63.0",
+  "notes": "v3.63.0：三方人资监控按线索明细显示结算金额与确认状态 —— 结算金额优先取线索的 finalSettlementAmount，没有则取 settlementInfo.appealSettlementAmount / settlementPriceTotal（真机示例：石亚勇此前显示「—」，现按线索显示 ¥3,000.00）；新增「确认状态」列，取 confirmStatus（0 未确认 / 1 风神已确认 / 2 人资已确认 / 3 双方已确认），兼容 agencyConfirm / hrConfirm；金额列与确认状态都支持排序 / 筛选 / CSV，合计行仍按真正已结算批次累加。结算风险判定口径不变。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.63.0/fengshen-ext-v3.63.0.zip",
+  "published_at": "2026-12-14"
+}
