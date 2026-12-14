@@ -1,0 +1,117 @@
+/* 工具模块（v3.58.84）—— 考勤明细批量导出 */
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh; background: #F5F7FB; color: #1F2937;
+  font: 13px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.tl-bar {
+  position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px;
+  height: 46px; padding: 0 16px; background: #fff; border-bottom: 1px solid #E5E7EB;
+}
+.tl-bar-l { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.tl-bar-l strong { font-size: 14px; }
+.tl-ver { font-size: 11px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
+.tl-sub { font-size: 11.5px; color: #6B7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-bar-r { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+.tl-wrap { max-width: 1040px; margin: 0 auto; padding: 18px 16px 40px; }
+.tl-card { background: #fff; border: 1px solid #E5E7EB; border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .04); padding: 20px 22px 18px; }
+.tl-head h1 { margin: 0; font-size: 17px; color: #111827; }
+.tl-head p { margin: 6px 0 18px; font-size: 12.5px; color: #6B7280; }
+
+.tl-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.tl-label { width: 62px; flex: 0 0 62px; font-size: 12.5px; color: #4B5563; }
+.tl-tilde { color: #9CA3AF; }
+.tl-days { font-size: 11.5px; color: #9CA3AF; }
+.tl-hint { font-size: 11.5px; color: #9CA3AF; }
+
+input[type="date"], input[type="text"], input:not([type]) {
+  height: 30px; padding: 0 8px; border: 1px solid #D1D5DB; border-radius: 6px;
+  background: #fff; color: #1F2937; font: inherit; font-size: 12.5px;
+}
+input[type="date"]:focus, input:not([type]):focus { outline: none; border-color: #2F5597;
+  box-shadow: 0 0 0 3px rgba(47, 85, 151, .12); }
+
+button { font: inherit; }
+button.primary, button.ghost {
+  height: 30px; padding: 0 12px; border-radius: 6px; font-size: 12.5px; cursor: pointer;
+  border: 1px solid transparent; white-space: nowrap;
+}
+button.primary { background: #2F5597; border-color: #2F5597; color: #fff; font-weight: 600; }
+button.primary:hover { background: #28477f; }
+button.primary:disabled { opacity: .6; cursor: default; }
+button.ghost { background: #fff; border-color: #D8DEE9; color: #374151; }
+button.ghost:hover { background: #F3F6FC; border-color: #BFD0E8; }
+
+/* 站点多选 */
+.tl-sites { position: relative; }
+.tl-site-btn { height: 30px; padding: 0 12px; border: 1px solid #D8DEE9; border-radius: 6px;
+  background: #fff; color: #1F2937; font-size: 12.5px; cursor: pointer; font-weight: 500; }
+.tl-site-btn:hover { background: #F3F6FC; border-color: #BFD0E8; }
+.tl-pop { position: absolute; left: 0; top: 34px; z-index: 20; width: 360px;
+  background: #fff; border: 1px solid #E5E7EB; border-radius: 10px;
+  box-shadow: 0 14px 40px rgba(15, 23, 42, .18); padding: 10px; }
+.tl-pop[hidden] { display: none; }
+.tl-pop-head { display: flex; gap: 6px; align-items: center; }
+.tl-pop-head input { flex: 1; min-width: 0; }
+.tl-site-list { max-height: 260px; overflow: auto; margin: 8px 0; border-top: 1px solid #F1F5F9; }
+.tl-site-item { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 12.5px;
+  border-bottom: 1px solid #F8FAFC; cursor: pointer; }
+.tl-site-item:hover { background: #F8FAFC; }
+.tl-site-item input { width: 14px; height: 14px; margin: 0; }
+.tl-site-item .tl-site-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-site-item .tl-site-id { font-size: 10.5px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
+.tl-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 11.5px; color: #6B7280; }
+
+/* 进度与日志 */
+.tl-prog { margin: 4px 0 12px; }
+.tl-prog[hidden] { display: none; }
+.tl-prog-bar { height: 6px; border-radius: 999px; background: #EEF2F7; overflow: hidden; }
+.tl-prog-bar i { display: block; height: 100%; width: 0; border-radius: 999px;
+  background: linear-gradient(90deg, #2F5597, #3b6fc0); transition: width .25s ease; }
+.tl-prog-text { margin-top: 6px; font-size: 11.5px; color: #6B7280; }
+
+.tl-log { margin: 4px 0 6px; max-height: 220px; overflow: auto; font-size: 12px; color: #4B5563; }
+.tl-log:empty { display: none; }
+.tl-log div { padding: 3px 0; border-bottom: 1px dashed #F1F5F9; }
+.tl-log .ok { color: #15803D; }
+.tl-log .bad { color: #B91C1C; }
+.tl-log .muted { color: #9CA3AF; }
+
+.tl-status { font-size: 12px; color: #6B7280; }
+.tl-status.ok { color: #15803D; font-weight: 600; }
+.tl-status.bad { color: #B91C1C; }
+
+.tl-note { margin-top: 14px; padding-top: 12px; border-top: 1px solid #F1F5F9;
+  font-size: 11.5px; line-height: 1.75; color: #6B7280; }
+.tl-note code { padding: 1px 4px; border-radius: 4px; background: #F3F4F6; font-size: 11px; }
+
+/* 页签（v3.58.86） */
+.tl-tabs { display: flex; gap: 6px; margin: 0 0 14px; }
+.tl-tab {
+  height: 32px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid #D8DEE9; background: #fff; color: #4B5563;
+  font-size: 12.5px; font-weight: 600;
+}
+.tl-tab:hover { background: #F3F6FC; border-color: #BFD0E8; }
+.tl-tab.on { background: #2F5597; border-color: #2F5597; color: #fff; }
+
+/* 下拉筛选 */
+select {
+  height: 30px; max-width: 240px; padding: 0 26px 0 8px; cursor: pointer;
+  border: 1px solid #D1D5DB; border-radius: 6px; color: #1F2937;
+  font: inherit; font-size: 12.5px; background-color: #fff;
+  appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236B7280'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 9px center;
+}
+select:focus { outline: none; border-color: #2F5597; box-shadow: 0 0 0 3px rgba(47, 85, 151, .12); }
+#rs-kw { width: 210px; }
+
+/* 离职导出汇总行 */
+.tl-sum { padding: 2px 0 8px; font-size: 12px; color: #4B5563; }
+.tl-sum b { color: #111827; font-weight: 600; }
+.tl-sum .warn { color: #B45309; font-weight: 600; }

@@ -1,0 +1,6 @@
+{
+  "version": "3.65.2",
+  "notes": "v3.65.2：①原生运单详情弹窗加滚动 —— 弹窗高度 92vh/1000px，内嵌 iframe 高 1600px，弹窗本体可上下滚动，取送信息 / 商品 / 异常报备都能看全；②履约质量里所有运单详情入口统一用原生弹窗：超时明细与坏单明细的运单ID都打开风神原生详情，不再用插件自绘弹层。违规编号仍打开插件的申诉详情弹层。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.65.2/fengshen-ext-v3.65.2.zip",
+  "published_at": "2026-12-14"
+}
