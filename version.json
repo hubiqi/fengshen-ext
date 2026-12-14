@@ -1,0 +1,6 @@
+{
+  "version": "3.65.3",
+  "notes": "v3.65.3：履约质量所有运单数量都可点开明细 —— ①「违规送达单」列改为可点，打开违规送达明细弹层（运单ID → 原生详情弹窗，违规编号 → 申诉详情）；②顶部状态栏「完单 X / 运单 Y / 未完成」改为可点，打开超时明细；原有的完单量 KPI、超时 N、投诉 / 差评 / 提前点 / 物流责、坏单合计保持可点。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.65.3/fengshen-ext-v3.65.3.zip",
+  "published_at": "2026-12-14"
+}
