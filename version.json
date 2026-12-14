@@ -1,0 +1,6 @@
+{
+  "version": "3.62.2",
+  "notes": "v3.62.2：车电审核只认「T-1 及以前已完成审核」的不通过 —— 当天（T0）刚出结果的审核视为未定稿不提示，次日再列入。真机核对：原来 20 条里 12 条的 auditTime 都是今天，排除后正好剩 8 条（刘必祥 / 魏建星 / 杨秀国 / 杨明 / 陆洪金 / 刘俊杰 / 张霞 / 黄忠仪），与风神「已审核 + 不通过」页面完全一致。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.62.2/fengshen-ext-v3.62.2.zip",
+  "published_at": "2026-12-14"
+}
