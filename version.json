@@ -1,0 +1,6 @@
+{
+  "version": "3.62.0",
+  "notes": "v3.62.0：车电审核只显示「最后一次上传仍不通过」的骑手 —— 改为查全部状态（qcStatus:-1），先按骑手取 uploadTime 最新的一条（同时间再比 auditTime），只保留仍是不通过的；真机核对：原来 72 条历史不通过记录 → 正确只留 20 人，已重新上传通过 / 待审核的旧失败不再出现在今日待办。页面文案同步说明。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.62.0/fengshen-ext-v3.62.0.zip",
+  "published_at": "2026-12-14"
+}
