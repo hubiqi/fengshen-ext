@@ -1,0 +1,6 @@
+{
+  "version": "3.67.6",
+  "notes": "轨迹查询窗口对齐后端最新 order_trace：有事件时轨迹取到「最后事件（送达）+ 5 分钟」（原来只到 +60 秒，导致送达后 60 秒之后的黄色轨迹丢失），并同步后端地址 / 商家 / 序号 / 骑手字段兜底顺序。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.6/fengshen-ext-v3.67.6.zip",
+  "published_at": "2026-12-15"
+}
