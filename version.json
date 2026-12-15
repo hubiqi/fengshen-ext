@@ -1,0 +1,6 @@
+{
+  "version": "3.67.3",
+  "notes": "质量运营「违规单明细」弹层右上角新增「导出 Excel（轨迹图）」：把当前弹层筛选 / 排序后的明细导出为 xlsx，轨迹全局 / 特写图片直接嵌进单元格（CSV 不支持嵌图），并带定位偏差列；工具条整月导出保留。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.3/fengshen-ext-v3.67.3.zip",
+  "published_at": "2026-12-15"
+}
