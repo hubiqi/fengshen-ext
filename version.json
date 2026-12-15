@@ -1,0 +1,6 @@
+{
+  "version": "3.67.9",
+  "notes": "质量运营「违规单明细」在「定位偏差」右侧新增「报备项目」列：列出每单全部异常报备类型（不展示明细，多类型用「、」拼接）；Excel 导出同步新增该列。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.9/fengshen-ext-v3.67.9.zip",
+  "published_at": "2026-12-15"
+}
