@@ -1,0 +1,6 @@
+{
+  "version": "3.67.2",
+  "notes": "质量运营「违规单明细」在「轨迹图（特写）」右侧新增「定位偏差」列：显示送达时定位与收货地址的直线距离（米），随轨迹图异步回填，支持排序 / 筛选；Excel 导出同步新增「定位偏差（米）」列。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.2/fengshen-ext-v3.67.2.zip",
+  "published_at": "2026-12-15"
+}
