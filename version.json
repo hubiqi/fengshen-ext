@@ -1,0 +1,6 @@
+{
+  "version": "3.67.8",
+  "notes": "轨迹图补全取餐地址定位：部分运单事件缺少 state=30 或 30 无坐标时，用事件接口的 takeLocation 补画绿色「取餐」点；订单事件窗口在缺少运单详情锚点时补一天前窗口，避免漏取餐事件。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.8/fengshen-ext-v3.67.8.zip",
+  "published_at": "2026-12-15"
+}
