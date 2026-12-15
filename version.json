@@ -1,0 +1,6 @@
+{
+  "version": "3.67.10",
+  "notes": "今日待办新增「离职待生效」：已通过（effective/awaitingEffective）且协议离职日期未到，默认预警 7 天内系统自动删号（阈值可配）；「离职待审核」与「离职待生效」都显示 是否三方 / 达标天数 / 薪资剩余（当月到手收入）/ 后台绑定扣款金额（住宿+车辆租金）。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.10/fengshen-ext-v3.67.10.zip",
+  "published_at": "2026-12-15"
+}
