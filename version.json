@@ -1,0 +1,6 @@
+{
+  "version": "3.67.11",
+  "notes": "待办离职列表（离职待审核 / 离职待生效）三方信息放大：三方显示红色「三方」标签，非三方显示绿色「内推」标签；达标天数 / 薪资剩余 / 后台绑定扣款金额字号加大并加粗。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.11/fengshen-ext-v3.67.11.zip",
+  "published_at": "2026-12-15"
+}
