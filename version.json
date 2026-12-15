@@ -1,0 +1,6 @@
+{
+  "version": "3.67.7",
+  "notes": "质量运营的运单详情改用风神原生页面（iframe 弹窗内嵌原生运单详情，可滚动，Esc / × / 遮罩关闭）—— 运单号、轨迹地图「查看运单明细」、坏单明细等入口统一走原生，不再显示插件自算的超平台 / 骑手时间。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.7/fengshen-ext-v3.67.7.zip",
+  "published_at": "2026-12-15"
+}
