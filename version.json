@@ -1,0 +1,6 @@
+{
+  "version": "3.67.4",
+  "notes": "质量运营「违规单明细」在「定位偏差」右侧新增「超平台」「超骑手T」两列：取运单详情的 overCustomerExpectDeliveryTime / overDriverExamDeliveryTime（正=超 N 分钟，负=提前 N 分钟，0=准时），随轨迹图异步回填，支持排序 / 筛选；Excel 导出同步新增「超平台（分钟）」「超骑手T（分钟）」两列。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.4/fengshen-ext-v3.67.4.zip",
+  "published_at": "2026-12-15"
+}
