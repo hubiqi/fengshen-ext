@@ -1,0 +1,6 @@
+{
+  "version": "3.66.0",
+  "notes": "质量运营「违规单明细」新增「轨迹全局 / 轨迹特写」两列图片（骑手历史轨迹 + 高德瓦片自绘：全局看整条线，特写看送达定位），并新增「导出 Excel（轨迹图）」把两张图直接嵌进单元格；原 CSV 导出保留。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.66.0/fengshen-ext-v3.66.0.zip",
+  "published_at": "2026-12-15"
+}
