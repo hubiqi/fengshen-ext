@@ -1,0 +1,6 @@
+{
+  "version": "3.67.12",
+  "notes": "质量运营「违规单明细」新增「现场图片」列：取申诉详情的 commonManageShows 现场图片，按可见行懒加载缩略图、点击看大图；申诉详情弹层也补齐现场图片（及 commonManageShows 其他字段）。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.12/fengshen-ext-v3.67.12.zip",
+  "published_at": "2026-12-15"
+}
