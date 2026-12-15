@@ -1,0 +1,6 @@
+{
+  "version": "3.67.1",
+  "notes": "① 轨迹图对齐后端最新绘图：轨迹按送达时刻分段上色（送达前蓝 / 送达±60秒绿 / 送达后黄）+ 8 方位标签自适应避让；修复重新打开地图弹窗时 canvas 尺寸未重置导致看不到轨迹。② 出勤达成「达标异常 / 非排班达标 / 非排班出勤未达标」：远端界面直连橙色风暴 / KPI 导出被 CORS 拦（T0 失败、T-1 分页限流缺数据）改为直连失败自动走扩展 SW 代理，分页不足 total 视为失败，缓存升 v6。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.1/fengshen-ext-v3.67.1.zip",
+  "published_at": "2026-12-15"
+}
