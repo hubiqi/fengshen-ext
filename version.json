@@ -1,0 +1,6 @@
+{
+  "version": "3.67.27",
+  "notes": "修正迟到口径：班次开始前20分钟整个区间全程0背单且不在线才记迟到",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.27/fengshen-ext-v3.67.27.zip",
+  "published_at": "2026-12-16"
+}
