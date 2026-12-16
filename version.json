@@ -1,0 +1,6 @@
+{
+  "version": "3.67.24",
+  "notes": "质量运营迟到早退改为打开即自动列出涉及骑手（仅午高峰/晚高峰/夜宵2，支持按天/区间）",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.24/fengshen-ext-v3.67.24.zip",
+  "published_at": "2026-12-16"
+}
