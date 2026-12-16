@@ -1,0 +1,6 @@
+{
+  "version": "3.67.21",
+  "notes": "修复当日排班横条悬停背单数固定显示段内最大值：按真实背单数分段",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.21/fengshen-ext-v3.67.21.zip",
+  "published_at": "2026-12-16"
+}
