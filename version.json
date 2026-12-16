@@ -1,0 +1,6 @@
+{
+  "version": "3.67.28",
+  "notes": "修正迟到区间为班次开始后20分钟（如10:30-10:50）全程0背单且不在线才记迟到",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.28/fengshen-ext-v3.67.28.zip",
+  "published_at": "2026-12-16"
+}
