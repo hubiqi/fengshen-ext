@@ -1,0 +1,6 @@
+{
+  "version": "3.67.13",
+  "notes": "修复今日待办「新骑手培训 · 三级教育卡」获取失败：夸克报表接口（quark.alibaba.com）从扩展 SW / 页面直接 fetch 会 Failed to fetch，培训取数改为失败时自动在后台打开 FBI 报表页，用页面同源上下文 fetch 表格数据并刷新 secParam（读完关闭标签页）。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.13/fengshen-ext-v3.67.13.zip",
+  "published_at": "2026-12-16"
+}
