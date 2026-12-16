@@ -1,0 +1,6 @@
+{
+  "version": "3.67.14",
+  "notes": "质量运营新增独立入口「骑手历史状态」：选站点 + 骑手ID + 历史时间点，查询该时刻是否在线（出勤统计 listOnlineOffline 上下线记录）与是否背单（queryTracking 回放当时在背运单明细）。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.14/fengshen-ext-v3.67.14.zip",
+  "published_at": "2026-12-16"
+}
