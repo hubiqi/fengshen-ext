@@ -1,0 +1,6 @@
+{
+  "version": "3.67.22",
+  "notes": "骑手历史状态查询只选日期；是否背单明细跟随横条班次选择联动；当日在线记录卡片",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.22/fengshen-ext-v3.67.22.zip",
+  "published_at": "2026-12-16"
+}
