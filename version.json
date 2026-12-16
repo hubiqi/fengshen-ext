@@ -1,0 +1,6 @@
+{
+  "version": "3.67.20",
+  "notes": "修复骑手历史状态当日排班横条悬停时间提示被弹窗遮罩挡住（z-index 提高到最顶层）",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.20/fengshen-ext-v3.67.20.zip",
+  "published_at": "2026-12-16"
+}
