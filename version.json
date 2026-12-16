@@ -1,0 +1,6 @@
+{
+  "version": "3.67.19",
+  "notes": "骑手历史状态当日排班修正：②在线时段改全天、合并为单条横条（非排班灰显）、组合结果间距、悬停与吸附提示",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.19/fengshen-ext-v3.67.19.zip",
+  "published_at": "2026-12-16"
+}
