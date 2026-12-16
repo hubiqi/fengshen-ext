@@ -1,0 +1,6 @@
+{
+  "version": "3.67.25",
+  "notes": "迟到早退：改为点击查询才执行；背单运单改用运单查询批量导出；上下线失败重试",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.25/fengshen-ext-v3.67.25.zip",
+  "published_at": "2026-12-16"
+}
