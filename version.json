@@ -1,0 +1,6 @@
+{
+  "version": "3.67.17",
+  "notes": "骑手历史状态：去掉站点选择（自动识别所属站点）；背单口径对齐接单时间 acceptAtLast 与终态时间 max(trackingFinishAt, trackingCancelAt)，无终态视为仍在背单；新增可展开计算过程（背单/无背单时段 → 在线/不在线时段 → 有排班且不在线且0背单组合）；修复今日上下线记录未生成时误判与 queryTracking 限流静默当 0 单。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.17/fengshen-ext-v3.67.17.zip",
+  "published_at": "2026-12-16"
+}
