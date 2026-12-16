@@ -1,0 +1,6 @@
+{
+  "version": "3.67.23",
+  "notes": "质量运营新增迟到早退入口（含骑手历史查询）：按天/区间逐日判定迟到早退",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.23/fengshen-ext-v3.67.23.zip",
+  "published_at": "2026-12-16"
+}
