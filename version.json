@@ -1,0 +1,6 @@
+{
+  "version": "3.67.15",
+  "notes": "骑手历史状态查询新增「当日排班 · 0背单且不在线时段」：按所选日期取骑手排班班次，结合当天上下线记录与在背运单回放，展示排班内全天时间线，并列出有排班但0背单且不在线（下线/小休/无记录）的时段与时长合计。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.15/fengshen-ext-v3.67.15.zip",
+  "published_at": "2026-12-16"
+}
