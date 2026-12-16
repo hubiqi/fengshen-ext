@@ -1,0 +1,6 @@
+{
+  "version": "3.67.33",
+  "notes": "新增可复用风神接口 SDK api/fengshen-api.js（统一传输层 + 接口目录 + 业务模块 + 页面地址 + 文档与测试，后续项目/功能可直接调用）；所有页面加载 SDK，质量运营传输层已接入；迟到早退接单时间改回骑手接单时间。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.33/fengshen-ext-v3.67.33.zip",
+  "published_at": "2026-12-16"
+}
