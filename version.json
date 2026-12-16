@@ -1,0 +1,6 @@
+{
+  "version": "3.67.31",
+  "notes": "迟到早退查询结果持久化缓存，历史日期不再每次重新导出运单",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.31/fengshen-ext-v3.67.31.zip",
+  "published_at": "2026-12-16"
+}
