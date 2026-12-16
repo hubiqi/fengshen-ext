@@ -1,0 +1,6 @@
+{
+  "version": "3.67.30",
+  "notes": "迟到早退判断与明细精确到秒（区间/累计时长显示到秒，5分00秒阈值）",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.30/fengshen-ext-v3.67.30.zip",
+  "published_at": "2026-12-16"
+}
