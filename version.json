@@ -1,0 +1,6 @@
+{
+  "version": "3.67.35",
+  "notes": "质量运营「违规单明细」新增「屏蔽虚假报备出餐慢」开关按钮：弹窗右上角与违规单工具条均可一键切换（本机记忆），屏蔽「经核实，骑士虚假报备了商户出货慢/出餐慢」的违规单；矩阵计数与违规单明细、CSV/Excel 导出同步过滤，并显示已屏蔽单数及全部被屏蔽时的恢复提示。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.35/fengshen-ext-v3.67.35.zip",
+  "published_at": "2026-12-17"
+}
