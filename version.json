@@ -1,0 +1,6 @@
+{
+  "version": "3.67.40",
+  "notes": "地理围栏设置页面自适应铺满宽屏：取消 geo-mode 最大宽度 1220px 居中限制，左侧围栏地图随面板宽度自动扩展（右侧设置栏保持 332px），减少宽屏下的左右空白。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.40/fengshen-ext-v3.67.40.zip",
+  "published_at": "2026-12-18"
+}
