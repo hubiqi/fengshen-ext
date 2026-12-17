@@ -1,0 +1,6 @@
+{
+  "version": "3.67.39",
+  "notes": "地理围栏地图交互修正：站点/商圈片模式切换、下拉选择站点或商圈片、重新加载围栏时保持当前地图中心/缩放/尺寸不变（仅首次加载自动适应范围）；商圈片围栏合并保留全部站点围栏的原始拐点（取消顶点吸附偏移与共线点抽稀，仅去重完全重合的相邻端点）。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.39/fengshen-ext-v3.67.39.zip",
+  "published_at": "2026-12-18"
+}
