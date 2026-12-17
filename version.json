@@ -1,0 +1,6 @@
+{
+  "version": "3.67.34",
+  "notes": "修复弹窗内表格左右滑动到边界时触发浏览器后退/前进：所有弹窗与滚动容器加 overscroll-behavior:contain、根节点禁止横向 overscroll，违规单弹窗常显横向滚动条。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.34/fengshen-ext-v3.67.34.zip",
+  "published_at": "2026-12-17"
+}
