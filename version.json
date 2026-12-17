@@ -1,0 +1,6 @@
+{
+  "version": "3.67.36",
+  "notes": "工具新增「地理围栏设置」页签：按站点加载并展示 queryGridInfo 网格围栏（Leaflet + 高德底图、支持站点切换/重新加载/本机缓存 24 小时），右侧提供出圈提示、骑手所属站点名称、出圈提醒距离、无背单提醒时长、检查间隔设置并保存到本机；接口 SDK 新增 geofence.queryGridInfo，桥接通道透传 JSON 请求头。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.36/fengshen-ext-v3.67.36.zip",
+  "published_at": "2026-12-17"
+}
