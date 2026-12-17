@@ -1,0 +1,6 @@
+{
+  "version": "3.67.38",
+  "notes": "地理围栏地图叠加骑手实时定位：按站点并发调用实时出勤监控 listKnightAttendance（从 knightDetailVos[].location 取经纬度），自动带 JSON 请求头、动态获取当前时段 timeCode；页签打开期间每 30 秒自动同步一次并支持「刷新定位」手动刷新，按在线/出圈/离线三色显示，支持站点/商圈片筛选联动及悬停/点击查看骑手详情。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.38/fengshen-ext-v3.67.38.zip",
+  "published_at": "2026-12-18"
+}
