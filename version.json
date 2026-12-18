@@ -1,0 +1,6 @@
+{
+  "version": "3.67.51",
+  "notes": "排班模块 4排班/5排班切换交互优化：去掉列头内的切换按钮，直接点击「4排班占比 / 5排班占比」列头即可自动切换，列头保持单行紧凑显示（仅带小号 ⇄ 标识与悬浮提示）。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.51/fengshen-ext-v3.67.51.zip",
+  "published_at": "2026-12-18"
+}
