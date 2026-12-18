@@ -1,0 +1,6 @@
+{
+  "version": "3.67.47",
+  "notes": "履约质量骑手明细：首列骑手姓名与骑手ID放同一行（ID弱化显示），站点名另起一行；其余维度列表保持不变。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.47/fengshen-ext-v3.67.47.zip",
+  "published_at": "2026-12-18"
+}
