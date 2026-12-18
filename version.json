@@ -1,0 +1,6 @@
+{
+  "version": "3.67.43",
+  "notes": "插件内禁止左右滑动触发浏览器前进/后退：新增共享 swipe-guard.js 注入全部页面（html/body 设 overscroll-behavior-x:none；横向 wheel/touchmove 仅在内部可横向滚动容器能消费时放行，滚到边界或空白区域拦截默认行为）；外层风神页面 launcher 面板打开时同样拦截横向手势并给面板/iframe 加 overscroll-behavior:none，覆盖物资租用等所有插件页面。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.43/fengshen-ext-v3.67.43.zip",
+  "published_at": "2026-12-18"
+}
