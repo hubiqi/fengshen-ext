@@ -1,0 +1,6 @@
+{
+  "version": "3.67.45",
+  "notes": "地理围栏设置移除顶部说明文字；骑手实时定位新增时段筛选：提供「全天」+ 所有有排班的时段按钮（按 scheduledTimeCode 汇总，默认当前时段并标注当前），点击某时段只显示该时段有排班的骑手 + 未排班但在线的骑手；切换站点/商圈片筛选联动，状态栏显示当前时段。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.45/fengshen-ext-v3.67.45.zip",
+  "published_at": "2026-12-18"
+}

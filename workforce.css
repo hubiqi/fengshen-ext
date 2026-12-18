@@ -1,0 +1,483 @@
+/* 运力模块（v3.15.0 建页，v3.16.0 增补 6 列）：
+   骑手账单 × 人资成员管理 × 线索结果明细 × 本月出勤明细 × 考核运单明细，
+   一行一条账单、页面 22 列 / CSV 23 列（账单ID 只在 CSV）。
+   通用骨架（工具条 / .sheet / .doc-title / .tbl-scroll / table.tbl）沿用 dashboard.css。
+   表格宽度按内容自适应，导出图由 capture.js 跟着放宽，不会裁掉右侧列。 */
+
+/* ---------------------------------------------------------------- 工具条控件 */
+.wf-input, .wf-select {
+  font-family: inherit; font-size: 12px; height: 28px; color: #374151;
+  background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 5px; padding: 0 8px;
+}
+.wf-input { width: 210px; }
+.wf-select { max-width: 150px; }
+/* v3.31.0：口径下拉文字较长，单独放宽，别把「有效时长或完单」截成省略号 */
+#scale-mode { max-width: 216px; }
+.date-pick.scale-pick input[type="date"] {
+  font-family: inherit; font-size: 12px; height: 28px; color: #374151;
+  background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 5px; padding: 0 5px;
+  width: 132px;
+}
+.scale-tilde { color: #6B7280; font-size: 12px; }
+.wf-input:focus, .wf-select:focus { outline: 2px solid #BFDBFE; border-color: #3B82F6; }
+.date-pick input[type="month"] {
+  font-family: inherit; font-size: 12px; height: 28px; color: #374151;
+  background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 5px; padding: 0 6px;
+}
+
+/* ---------------------------------------------------------------- 日期切换（v3.56.0）
+   账单月份做成一体化步进控件：左右箭头 ＋ 中间月份框，边界自动置灰；
+   「本月」按钮在当前月高亮，避免用户反复点箭头却不确定有没有切回来。 */
+.date-pick.month-pick { gap: 2px; padding: 2px; background: #FFFFFF;
+  border: 1px solid #D1D5DB; border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
+.month-pick .dp-label { padding: 0 6px 0 7px; font-size: 11.5px; font-weight: 700;
+  color: #6B7280; letter-spacing: .2px; }
+.month-pick input[type="month"] { height: 30px; border: 0; border-radius: 6px;
+  background: transparent; font-weight: 700; color: #1F2937; padding: 0 4px;
+  transition: background .15s, box-shadow .15s; }
+.month-pick input[type="month"]:hover { background: #F3F6FC; }
+.month-pick input[type="month"]:focus { outline: none; background: #EFF6FF;
+  box-shadow: 0 0 0 2px #BFDBFE; }
+.month-pick .date-step { border: 0; background: transparent; width: 30px; height: 30px;
+  border-radius: 6px; }
+.month-pick .date-step:hover:not(:disabled) { background: #E8F1FD; }
+.month-pick .date-step:disabled { background: transparent; }
+
+/* ---------------------------------------------------------------- 顶部概览 */
+.wf-summary { width: 1240px; max-width: 100%; margin: 26px auto 0; padding: 0 8px;
+  display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.wf-card { min-width: 132px; flex: 0 1 150px; padding: 10px 12px; border-radius: 8px;
+  background: #F8FAFF; border: 1px solid #DCE6F7; text-align: center; }
+.wf-card .k { display: block; font-size: 11.5px; color: #6B7280; line-height: 1.5; }
+.wf-card .v { display: block; margin-top: 3px; font-size: 20px; font-weight: 700;
+  color: #1F2937; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.wf-card.money .v { color: #B45309; font-size: 18px; }
+.wf-card.third .v { color: #7C3AED; }
+.wf-note { width: 1240px; max-width: 100%; margin: 12px auto 0; padding: 0 16px;
+  text-align: center; font-size: 12px; color: #6B7280; line-height: 1.7; }
+.wf-note b { color: #1F2937; }
+
+/* ---------------------------------------------------------------- 明细表 */
+.tbl-scroll.wf-scroll { overflow: auto; overscroll-behavior: contain; margin-top: 18px; max-height: 72vh; }
+table.tbl.wf { table-layout: auto; width: max-content; min-width: 1240px;
+  margin: 0 auto; font-size: 11.5px; }
+table.tbl.wf thead th { height: 42px; font-size: 11.5px; line-height: 1.35;
+  padding: 3px 7px; white-space: normal; }
+/* v3.34.0：运力模块表格内容统一居中（数值列不再右对齐、名称列不再左对齐），
+   页面与「复制图片」导出图用的是同一份 CSS，两边一致。 */
+table.tbl.wf tbody td { height: 34px; font-size: 11.5px; padding: 3px 7px;
+  white-space: nowrap; text-align: center; }
+table.tbl.wf tbody tr:nth-child(even) td { background: #FAFBFE; }
+table.tbl.wf tbody tr:hover td { background: #EFF6FF; }
+
+/* 账单ID 较长：小字号等宽，仅在导出 CSV 时出现，页面不渲染这一列 */
+table.tbl.wf td.c-bill { font-size: 10px; color: #6B7280; letter-spacing: -.2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+/* 站点 / 薪资方案名称允许换行，避免把整张表撑得过宽 */
+table.tbl.wf td.c-site, table.tbl.wf td.c-scheme { white-space: normal; word-break: break-all; }
+table.tbl.wf td.c-site { min-width: 132px; max-width: 176px; font-size: 11px; }
+table.tbl.wf td.c-scheme { min-width: 160px; max-width: 220px; font-size: 11px; color: #4B5563; }
+table.tbl.wf td.c-name { font-weight: 700; color: #1F2937; }
+table.tbl.wf td.c-id { color: #6B7280; font-size: 11px; }
+table.tbl.wf td.num { text-align: center; font-variant-numeric: tabular-nums; }
+table.tbl.wf td.c-total { font-weight: 700; color: #1F2937; }
+table.tbl.wf td.c-prepay, table.tbl.wf td.c-bind { color: #B45309; font-weight: 700; }
+table.tbl.wf td.c-ts { font-size: 10.5px; color: #4B5563; }
+table.tbl.wf td.c-empty { color: #9CA3AF; }
+
+/* v3.16.0 新增 6 列：异常 / 违规计数只在 > 0 时标红，0 保持素色便于扫读 */
+table.tbl.wf td.c-bad { color: #6B7280; font-weight: 700; }
+table.tbl.wf td.c-flag { color: #6B7280; }
+table.tbl.wf td.c-run { color: #1D4ED8; font-weight: 600; }
+table.tbl.wf td.c-bad.hot, table.tbl.wf td.c-flag.hot {
+  color: #B91C1C; background: #FEF2F2; font-weight: 700; }
+table.tbl.wf td.c-run.c-empty { color: #9CA3AF; font-weight: 400; }
+
+/* 在职 / 三方人资标记 */
+table.tbl.wf i.mk { font-style: normal; font-weight: 700; }
+table.tbl.wf i.mk.yes { color: #15803D; }
+table.tbl.wf i.mk.no { color: #B91C1C; }
+table.tbl.wf i.mk.third { color: #7C3AED; }
+table.tbl.wf i.mk.na { color: #9CA3AF; font-weight: 400; }
+table.tbl.wf tr.wf-empty td { height: 90px; color: #6B7280; font-size: 13px; }
+
+/* ---------------------------------------------------------------- v3.18.0 表头排序 / 列筛选
+   表头文字仍是纯文本（排序箭头与筛选按钮都用 CSS 伪元素画），
+   复制图片与 CSV 的表头口径不受影响；交互控件只留在屏幕上。 */
+.wf-state { font-size: 11.5px; color: #1D4ED8; line-height: 1.5; }
+table.tbl.wf thead th { position: sticky; top: 0; z-index: 5; cursor: pointer;
+  user-select: none; background: #2F5597; }
+table.tbl.wf thead th:hover { background: #24457C; }
+/* 未排序的列默认不显示箭头，悬停才提示可点击，避免 22 列表头全是符号 */
+table.tbl.wf thead th::after { content: ""; font-size: 10px; font-weight: 400;
+  color: #B9C9E8; letter-spacing: 0; }
+table.tbl.wf thead th:hover::after { content: " ⇅"; }
+table.tbl.wf thead th.sort-asc::after { content: " ↑"; color: #FDE68A; font-weight: 700; }
+table.tbl.wf thead th.sort-desc::after { content: " ↓"; color: #FDE68A; font-weight: 700; }
+table.tbl.wf thead th.filtered { box-shadow: inset 0 -3px 0 #F59E0B; }
+/* 空按钮：textContent 为空，表头文字与导出图保持原样；▾ 由伪元素绘制 */
+table.tbl.wf thead th button.wf-th-filter { border: 0; background: transparent;
+  color: #CFDDF5; padding: 0 0 0 3px; margin: 0; font-size: 10px; line-height: 1;
+  cursor: pointer; vertical-align: 1px; }
+table.tbl.wf thead th button.wf-th-filter::before { content: "▾"; }
+table.tbl.wf thead th button.wf-th-filter:hover { color: #FFFFFF; background: transparent; }
+table.tbl.wf thead th.filtered button.wf-th-filter { color: #FBBF24; }
+
+/* ---------------------------------------------------------------- v3.18.0 冻结列
+   左侧列 position:sticky，left 由 JS 按真实列宽逐个累加写入 inline style。
+   冻结格必须自带不透明背景，否则滚动时会透出下层单元格。 */
+table.tbl.wf th.fz, table.tbl.wf td.fz { position: sticky; z-index: 3; background: #FFFFFF;
+  /* v3.20.1：border-collapse 下 sticky 单元格的共享边框会在横向滚动时断开成透明缝，
+     这里用 inset 阴影自绘 1px 黑竖线，冻结列之间的分隔线始终是黑色实线 */
+  box-shadow: inset -1px 0 0 #000000; }
+table.tbl.wf thead th.fz { z-index: 7; background: #2F5597; }
+table.tbl.wf tbody tr:nth-child(even) td.fz { background: #FAFBFE; }
+table.tbl.wf tbody tr:hover td.fz { background: #EFF6FF; }
+table.tbl.wf tbody td.fz.hot { background: #FEF2F2; }
+/* 冻结区最右边界：仍是 1px 黑线，另加一条淡黑阴影提示「左边是冻结区」，
+   替换旧版半透明白 / 半透明蓝阴影（那正是看起来像「透明空白」的来源） */
+table.tbl.wf th.fz-edge, table.tbl.wf td.fz-edge {
+  box-shadow: inset -1px 0 0 #000000, 2px 0 0 rgba(0, 0, 0, .22); }
+table.tbl.wf thead th.fz-edge {
+  box-shadow: inset -1px 0 0 #000000, 2px 0 0 rgba(0, 0, 0, .35); }
+
+/* ---------------------------------------------------------------- 表头筛选 / 冻结列浮层 */
+.wf-pop { position: fixed; z-index: 9999; width: 268px; max-width: calc(100vw - 16px);
+  background: #FFFFFF; border: 1px solid #C7D2E5; border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .22); padding: 10px 11px;
+  font-size: 12px; color: #374151; }
+.wf-pop[hidden] { display: none; }
+.wf-pop-head { display: flex; align-items: center; justify-content: space-between;
+  font-weight: 700; font-size: 12.5px; color: #1F2937; padding-bottom: 8px;
+  border-bottom: 1px solid #E5E7EB; }
+.wf-pop-head button { border: 0; background: transparent; font-size: 16px;
+  padding: 0 2px; line-height: 1; color: #6B7280; }
+.wf-pop-tools { display: flex; gap: 6px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.wf-pop-tools button { padding: 3px 8px; font-size: 11px; }
+.wf-pop-tools input.wf-pop-search { flex: 1 1 120px; min-width: 90px; height: 26px;
+  font-size: 11.5px; padding: 0 7px; border: 1px solid #D1D5DB; border-radius: 5px; }
+.wf-pop-list { max-height: 292px; overflow: auto; border: 1px solid #E5E7EB;
+  border-radius: 5px; padding: 4px; }
+.wf-pop-item { display: flex; align-items: center; gap: 7px; padding: 4px 5px;
+  border-radius: 4px; cursor: pointer; line-height: 1.4; }
+.wf-pop-item:hover { background: #F3F6FC; }
+.wf-pop-item input { margin: 0; flex: 0 0 auto; }
+.wf-pop-item .v { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.wf-pop-item .n { color: #9CA3AF; font-size: 11px; flex: 0 0 auto; }
+.wf-pop-empty { color: #9CA3AF; padding: 10px 6px; text-align: center; }
+.wf-pop-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  margin-top: 9px; }
+.wf-pop-foot .hint { font-size: 11px; color: #6B7280; line-height: 1.5; }
+.wf-pop-foot button { padding: 4px 10px; font-size: 11.5px; white-space: nowrap; }
+.wf-pop.freeze { width: 296px; }
+.wf-pop.freeze .wf-pop-list { max-height: 340px; }
+body.clean .wf-pop { display: none !important; }
+
+/* v3.34.0 规模统计口径设置浮层（复用 wf-pop 外壳，挂在 body 上不进导出图） */
+.wf-pop.wf-scale-settings { width: 336px; }
+.wf-scale-settings .ss-row { margin: 11px 0; }
+.wf-scale-settings .ss-row label { display: inline-block; width: 92px; font-weight: 700; color: #1F2937; }
+.wf-scale-settings .ss-row select { width: 82px; }
+.wf-scale-settings .ss-hint { display: block; margin-top: 5px; font-size: 11px;
+  color: #6B7280; line-height: 1.6; }
+.wf-scale-settings .ss-note { margin: 10px 0 4px; padding: 7px 9px; border-radius: 5px;
+  background: #F3F6FC; font-size: 11px; color: #374151; line-height: 1.6; }
+
+/* v3.35.0 今日首跑逐人判定明细（同样挂在 body 上，不进 #sheet / 导出图） */
+.wf-pop.wf-scale-first { width: 720px; max-width: calc(100vw - 24px);
+  left: 50%; top: 9%; transform: translateX(-50%); }
+.wf-scale-first .sfd-sum { margin: 8px 0; padding: 7px 9px; border-radius: 5px;
+  background: #F3F6FC; font-size: 11.5px; color: #374151; line-height: 1.6; }
+.wf-scale-first .sfd-search { width: 100%; box-sizing: border-box; height: 30px;
+  padding: 4px 9px; border: 1px solid #C7D2E5; border-radius: 5px; font-size: 12px; }
+.wf-scale-first .sfd-wrap { max-height: 430px; overflow: auto; margin-top: 9px;
+  border: 1px solid #E5E7EB; border-radius: 5px; }
+.wf-scale-first table/* v3.58.51：骑手明细「预离职时间」列 */
+.sp-resign { white-space: nowrap; }
+.res-hot { color: #B45309 !important; font-weight: 600; }   /* v3.58.51：待审核的预离职日期 */
+.sp-resign em { display: block; font-style: normal; font-size: 11px; color: #9CA3AF; }
+.sp-resign.is-unknown { color: #9CA3AF; }
+.sfd-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: 11.5px; }
+.wf-scale-first table.sfd-table th,
+.wf-scale-first table.sfd-table td { border-bottom: 1px solid #E5E7EB;
+  padding: 5px 7px; text-align: center; white-space: nowrap; }
+.wf-scale-first table.sfd-table th { background: #EAF1FD; color: #1F2937; font-weight: 700; }
+.wf-scale-first table.sfd-table td { color: #1F2937; }
+.wf-scale-first table.sfd-table td.sfd-name em { color: #9CA3AF; font-style: normal;
+  margin-left: 5px; font-size: 10.5px; }
+.wf-scale-first table.sfd-table td.sfd-why { white-space: normal; text-align: left; color: #6B7280; }
+.wf-scale-first tr.sfd-ok td { background: #F0FDF4; }
+.wf-scale-first tr.sfd-old td { background: #FFF7ED; }
+.wf-scale-first tr.sfd-no td, .wf-scale-first tr.sfd-left td { background: #F9FAFB; color: #9CA3AF; }
+table.tbl.wf-scale-table th[data-first-detail] { cursor: pointer; text-decoration: underline dotted; }
+
+/* ---------------------------------------------------------------- v3.31.0 规模汇总
+   渠道汇总 1 行 + 站点明细 N 行，整块放在 #sheet 里，页面与「复制图片」用同一份 DOM。
+   列宽由 colgroup 固定，导出图不会因为内容不同重新折行。 */
+.wf-scale { width: 100%; max-width: 100%; margin: 22px auto 0; padding: 0 8px; box-sizing: border-box; }
+.wf-scale-title { font-size: 15px; font-weight: 700; color: #1F2937; line-height: 1.5;
+  margin: 0 0 8px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.wf-scale-title .wf-scale-sub { font-size: 11.5px; font-weight: 400; color: #6B7280; }
+.wf-scale-note { font-size: 11px; color: #6B7280; line-height: 1.7; margin-top: 8px; }
+.wf-scale-note b { color: #1F2937; }
+table.tbl.wf-scale-table { width: 100%; min-width: 1240px; table-layout: fixed;
+  border-collapse: collapse; font-size: 11.5px; }
+table.tbl.wf-scale-table th, table.tbl.wf-scale-table td {
+  border: 1px solid #C7D2E5; padding: 5px 6px; text-align: center;
+  font-size: 11.5px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; color: #1F2937; }
+table.tbl.wf-scale-table thead th, table.tbl.wf-scale-table tr.wf-scale-subhead th {
+  font-weight: 700; color: #FFFFFF; height: 40px; white-space: normal; }
+table.tbl.wf-scale-table th.grp-a { background: #E36C0A; }
+table.tbl.wf-scale-table th.grp-b { background: #159447; }
+table.tbl.wf-scale-table th.grp-c { background: #C0392B; }
+table.tbl.wf-scale-table th.grp-d { background: #2F5597; }
+table.tbl.wf-scale-table tr.wf-scale-subhead th { height: 34px; }
+table.tbl.wf-scale-table tbody td.num { text-align: center; font-variant-numeric: tabular-nums; }
+table.tbl.wf-scale-table tbody td.name { text-align: center; white-space: normal; word-break: break-all; }
+table.tbl.wf-scale-table tbody tr.wf-scale-total td { background: #EAF1FD; font-weight: 700; }
+table.tbl.wf-scale-table tbody tr.wf-scale-total td.wf-edit { background: #FFF7DF; }
+table.tbl.wf-scale-table tbody tr:nth-child(even) td { background: #FAFBFE; }
+table.tbl.wf-scale-table tbody tr.wf-scale-total td.cell-neg,
+table.tbl.wf-scale-table tbody tr.wf-scale-total td.cell-pos { background: #EAF1FD; }
+/* 手填格：浅黄底 + 虚线下划线，页面和可导出的图里都清楚哪几列是自己填的 */
+table.tbl.wf-scale-table td.wf-edit { background: #FFF7DF; color: #1F2937;
+  box-shadow: inset 0 -1px 0 #D9A441; cursor: text; }
+table.tbl.wf-scale-table td.wf-edit:focus { outline: 2px solid #3B82F6; background: #FFFFFF; }
+table.tbl.wf-scale-table td.wf-edit.empty::before { content: "点击填写";
+  color: #B9A77A; font-size: 10.5px; font-style: italic; }
+table.tbl.wf-scale-table td.cell-neg { background: #FCE4E4 !important; color: #B91C1C; font-weight: 700; }
+table.tbl.wf-scale-table td.cell-pos { background: #E3F4E8 !important; color: #15803D; font-weight: 700; }
+table.tbl.wf-scale-table td.c-empty { color: #9CA3AF; }
+.wf-scale-loading { color: #6B7280; font-size: 11.5px; padding: 8px 2px; }
+
+/* ---------------------------------------------------------------- v3.37.0
+   两类规模可右键手动增减（单元格里带蓝色小上标），三类人数可点开骑手明细。
+   两个浮层都挂在 body 上，复制图片导出时不会出现。 */
+table.tbl.wf-scale-table tbody td.wf-adjable { cursor: context-menu; }
+table.tbl.wf-scale-table tbody td sup.wf-adj-mark { font-size: 9.5px; font-weight: 700;
+  color: #1D4ED8; margin-left: 1px; vertical-align: super; }
+table.tbl.wf-scale-table tbody td.wf-people { cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 3px; }
+table.tbl.wf-scale-table tbody td.wf-people:hover { background: #EFF6FF; }
+.wf-pop.wf-scale-adj { width: 352px; }
+.wf-scale-adj .adj-row { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px;
+  flex-wrap: nowrap; }
+.wf-scale-adj .adj-row label { font-weight: 700; color: #1F2937; white-space: nowrap; flex: 0 0 auto; }
+.wf-scale-adj .adj-row input.adj-n { width: 62px; height: 28px; padding: 0 7px;
+  border: 1px solid #C7D2E5; border-radius: 5px; font-size: 12px; text-align: center; }
+.wf-scale-adj .adj-row button { padding: 4px 10px; font-size: 11.5px; white-space: nowrap; }
+.wf-scale-adj .ss-note { margin: 9px 0 2px; padding: 7px 9px; border-radius: 5px;
+  background: #F3F6FC; font-size: 11.5px; color: #374151; line-height: 1.6; }
+.wf-scale-adj .adj-synced { margin: 7px 0 0; padding: 6px 9px; border-radius: 5px;
+  background: #ECFDF3; border: 1px solid #BBF0CC; font-size: 11px; color: #067647;
+  line-height: 1.5; }
+.wf-pop.wf-scale-people { top: 12%; width: 660px; }
+
+@media (max-width: 1260px) {
+  .wf-summary, .wf-note, .wf-scale, .hr-summary, .hr-note { padding-left: 12px; padding-right: 12px; }
+}
+
+/* ================================================================ v3.54.0
+   子模块「三方人资监控」：视图页签、独立筛选、15 列监控表与结算达标状态。
+   两个子模块共用 #sheet，同一时刻只有一个 section 可见，复制图片只拍当前视图。 */
+[hidden] { display: none !important; }
+
+.wf-view-tabs { display: inline-flex; gap: 3px; padding: 3px; margin-left: 6px;
+  border-radius: 7px; background: #E5EAF2; border: 1px solid #D7DFEC; }
+/* 工具条是浅灰底（dashboard.css），非激活页签必须用深色字，否则几乎看不见 */
+.wf-view-tab { height: 24px; padding: 0 11px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: #4B5563; font-family: inherit; font-size: 11.5px;
+  cursor: pointer; white-space: nowrap; }
+.wf-view-tab:hover { background: #FFFFFF; color: #2F5597; }
+.wf-view-tab.active { background: #2F5597; color: #FFFFFF; font-weight: 700;
+  border-color: #2F5597; }
+.hr-only.hr-check { display: inline-flex; align-items: center; gap: 4px; height: 28px;
+  font-size: 11.5px; color: #374151; white-space: nowrap; cursor: pointer; }
+.hr-only.hr-check input { margin: 0; cursor: pointer; }
+#hr-company { max-width: 196px; }
+
+/* 顶部概览卡片沿用 .wf-card 的视觉，hr 版多两个高亮色 */
+.hr-summary { width: 1240px; max-width: 100%; margin: 26px auto 0; padding: 0 8px;
+  display: flex; flex-wrap: wrap; gap: 9px; justify-content: center; }
+/* 8 张卡片一行放得下，不再把最后一张挤到第二行 */
+.hr-summary .wf-card { min-width: 116px; flex: 0 1 136px; padding: 9px 8px; }
+.hr-summary .wf-card .v { font-size: 18px; }
+/* v3.55.0：卡片可点击筛选，激活态用蓝底 + 底部蓝条标出，数字语义色保留 */
+.hr-summary button.wf-card { font-family: inherit; cursor: pointer; }
+.hr-summary button.wf-card:hover { background: #EAF1FD; border-color: #9DB8E8; }
+.hr-summary button.wf-card.active { background: #EAF1FD; border-color: #2F5597;
+  box-shadow: inset 0 -3px 0 #2F5597; }
+.hr-summary button.wf-card:focus-visible { outline: 2px solid #3B82F6; outline-offset: 2px; }
+/* 新增 T-3 / T-2 / T-1 三列：淡蓝底与「达标单量」区分开 */
+table.tbl.hr td.h-num.h-day { background: #F5F9FF; }
+table.tbl.hr tr:nth-child(even) td.h-num.h-day { background: #EFF5FF; }
+.hr-note { width: 1240px; max-width: 100%; margin: 12px auto 0; padding: 0 16px;
+  text-align: center; font-size: 12px; color: #6B7280; line-height: 1.7; }
+.hr-note b { color: #1F2937; }
+.hr-card.warn .v { color: #B45309; }
+.hr-card.ok .v { color: #15803D; }
+.hr-card.risk .v { color: #B91C1C; }
+
+/* v3.57.0：结算流失预警卡片（与概览卡片同款，单独一行、风险色更克制） */
+.hr-risk { width: 1240px; max-width: 100%; margin: 10px auto 0; padding: 0 8px;
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.hr-risk .wf-card { min-width: 118px; flex: 0 1 158px; padding: 8px 8px; }
+.hr-risk .wf-card .v { font-size: 17px; }
+.hr-risk button.wf-card { font-family: inherit; cursor: pointer; }
+.hr-risk button.wf-card:hover { background: #EAF1FD; border-color: #9DB8E8; }
+.hr-risk button.wf-card.active { background: #EAF1FD; border-color: #2F5597;
+  box-shadow: inset 0 -3px 0 #2F5597; }
+.hr-risk button.wf-card:focus-visible { outline: 2px solid #3B82F6; outline-offset: 2px; }
+
+/* v3.57.0：人资商结算分析表 */
+.hr-analysis { width: 1240px; max-width: 100%; margin: 22px auto 0; padding: 0 8px; }
+.hr-analysis-head { display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; padding: 0 8px 8px; }
+.hr-analysis-head h3 { margin: 0; font-size: 14px; color: #1F2937; letter-spacing: .2px; }
+.hr-analysis-head h3::before { content: "▍"; color: #2F5597; margin-right: 2px; }
+.hr-analysis-tools .ghost { height: 26px; font-size: 11.5px; padding: 0 10px; }
+.tbl-scroll.hr-analysis-scroll { overflow: auto; overscroll-behavior: contain; max-height: 46vh;
+  border: 1px solid #DCE6F5; border-radius: 6px; background: #FFF; }
+table.tbl.hr-analysis { table-layout: auto; width: max-content; min-width: 100%;
+  margin: 0 auto; font-size: 11.5px; }
+table.tbl.hr-analysis thead th { height: 40px; font-size: 11px; line-height: 1.35;
+  padding: 3px 8px; white-space: normal; position: sticky; top: 0; z-index: 3;
+  background: #2F5597; color: #FFF; cursor: default; }
+table.tbl.hr-analysis tbody td { height: 34px; padding: 3px 8px; text-align: center;
+  white-space: nowrap; border-bottom: 1px solid #EEF2F9; }
+table.tbl.hr-analysis tbody tr:nth-child(even) td { background: #FAFBFE; }
+table.tbl.hr-analysis tbody tr:hover td { background: #EFF6FF; }
+table.tbl.hr-analysis td.h-company { text-align: left; min-width: 170px;
+  color: #6D28D9; font-weight: 700; white-space: normal; word-break: break-all; }
+table.tbl.hr-analysis td.h-num { font-variant-numeric: tabular-nums; }
+table.tbl.hr-analysis td.h-money { font-variant-numeric: tabular-nums; color: #1D4ED8; font-weight: 700; }
+table.tbl.hr-analysis td.h-risk-num { color: #B91C1C; font-weight: 700; }
+table.tbl.hr-analysis tr.hr-total td { font-weight: 700; color: #1F2937;
+  background: #EAF1FD !important; border-top: 2px solid #2F5597; }
+.hr-analysis-note { padding: 8px 10px 0; font-size: 11.5px; color: #6B7280; line-height: 1.65; }
+.hr-analysis-note b { color: #1F2937; }
+/* 结算预警列 */
+table.tbl.hr td.h-risk { min-width: 108px; font-size: 11px; }
+table.tbl.hr i.mk.warn { color: #B45309; }
+table.tbl.hr i.mk.risk { color: #B91C1C; }
+
+.tbl-scroll.hr-scroll { overflow: auto; overscroll-behavior: contain; margin-top: 18px; max-height: 72vh; }
+table.tbl.hr { table-layout: auto; width: max-content; min-width: 1240px;
+  margin: 0 auto; font-size: 11.5px; }
+table.tbl.hr thead th { height: 44px; font-size: 11.5px; line-height: 1.35; padding: 3px 7px;
+  white-space: normal; position: sticky; top: 0; z-index: 5; cursor: pointer;
+  user-select: none; background: #2F5597; }
+table.tbl.hr thead th:hover { background: #24457C; }
+table.tbl.hr thead th::after { content: ""; font-size: 10px; color: #B9C9E8; }
+table.tbl.hr thead th:hover::after { content: " ⇅"; }
+table.tbl.hr thead th.sort-asc::after { content: " ↑"; color: #FDE68A; font-weight: 700; }
+table.tbl.hr thead th.sort-desc::after { content: " ↓"; color: #FDE68A; font-weight: 700; }
+/* v3.56.0：三方人资监控表头也能按列筛选，交互与骑手账单一致（▾ 空按钮 + 琥珀下划线） */
+table.tbl.hr thead th.filtered { box-shadow: inset 0 -3px 0 #F59E0B; }
+table.tbl.hr thead th button.wf-th-filter { border: 0; background: transparent;
+  color: #CFDDF5; padding: 0 0 0 3px; margin: 0; font-size: 10px; line-height: 1;
+  cursor: pointer; vertical-align: 1px; }
+table.tbl.hr thead th button.wf-th-filter::before { content: "▾"; }
+table.tbl.hr thead th button.wf-th-filter:hover { color: #FFFFFF; background: transparent; }
+table.tbl.hr thead th.filtered button.wf-th-filter { color: #FBBF24; }
+table.tbl.hr thead th button.wf-th-filter:focus-visible { outline: 2px solid #FDE68A;
+  outline-offset: 1px; border-radius: 2px; }
+/* T-3 / T-2 / T-1 三列左侧加一条淡色分隔线，扫读时更容易和达标单量分开 */
+table.tbl.hr thead th:nth-child(14), table.tbl.hr tbody td:nth-child(14) {
+  border-left: 2px solid #C7D8F5; }
+table.tbl.hr tbody td { height: 36px; font-size: 11.5px; padding: 3px 7px;
+  white-space: nowrap; text-align: center; }
+table.tbl.hr tbody tr:nth-child(even) td { background: #FAFBFE; }
+table.tbl.hr tbody tr:hover td { background: #EFF6FF; }
+table.tbl.hr td.h-company { min-width: 150px; max-width: 208px; white-space: normal;
+  word-break: break-all; color: #6D28D9; font-size: 11px; }
+table.tbl.hr td.h-site { min-width: 132px; max-width: 176px; white-space: normal;
+  word-break: break-all; font-size: 11px; }
+table.tbl.hr td.h-rider { font-weight: 700; color: #1F2937; }
+table.tbl.hr td.h-rider small { display: inline-block; margin-left: 4px; font-weight: 400;
+  font-size: 10px; color: #9CA3AF; font-variant-numeric: tabular-nums; }
+table.tbl.hr td.h-ts { font-size: 10.5px; color: #4B5563; }
+table.tbl.hr td.h-num { font-variant-numeric: tabular-nums; }
+table.tbl.hr td.h-empty { color: #9CA3AF; }
+table.tbl.hr td.h-hot { color: #B91C1C; background: #FEF2F2; font-weight: 700; }
+table.tbl.hr td.h-remain { font-weight: 700; color: #B45309; }
+table.tbl.hr td.h-remain.is-ok { color: #15803D; background: #ECFDF3; }
+table.tbl.hr td.h-remain.is-risk { color: #B91C1C; background: #FEF2F2; }
+table.tbl.hr td.h-remain.is-near { color: #B45309; background: #FFFBEB; }
+table.tbl.hr td.h-money { font-variant-numeric: tabular-nums; color: #1D4ED8; font-weight: 700; }
+table.tbl.hr td.h-money.h-empty { color: #9CA3AF; font-weight: 400; }
+table.tbl.hr i.mk { font-style: normal; font-weight: 700; }
+table.tbl.hr i.mk.yes { color: #15803D; }
+table.tbl.hr i.mk.no { color: #B91C1C; }
+table.tbl.hr i.mk.na { color: #9CA3AF; font-weight: 400; }
+table.tbl.hr tr.hr-empty td { height: 90px; color: #6B7280; font-size: 13px; }
+table.tbl.hr tr.hr-total td { height: 34px; font-weight: 700; color: #1F2937;
+  background: #EAF1FD !important; border-top: 2px solid #2F5597; }
+/* v3.56.0：三方人资监控横向滚动时冻结左侧三列（人资商 / 站点 / 骑手），
+   看右侧 T-3~T-1 与坏单列时不丢人名。left 由 JS 按真实列宽写入。 */
+table.tbl.hr th.fz, table.tbl.hr td.fz { position: sticky; z-index: 3;
+  background: #FFFFFF; box-shadow: inset -1px 0 0 #000000; }
+table.tbl.hr thead th.fz { z-index: 7; background: #2F5597; }
+table.tbl.hr tbody tr:nth-child(even) td.fz { background: #FAFBFE; }
+table.tbl.hr tbody tr:hover td.fz { background: #EFF6FF; }
+table.tbl.hr tr.hr-total td.fz { background: #EAF1FD; }
+table.tbl.hr th.fz-edge, table.tbl.hr td.fz-edge {
+  box-shadow: inset -1px 0 0 #000000, 2px 0 0 rgba(0, 0, 0, .22); }
+table.tbl.hr thead th.fz-edge {
+  box-shadow: inset -1px 0 0 #000000, 2px 0 0 rgba(0, 0, 0, .35); }
+/* 冻结列表头的筛选态：底色阴影会和冻结边框叠加，这里显式保留琥珀下划线 */
+table.tbl.hr thead th.fz.filtered {
+  box-shadow: inset -1px 0 0 #000000, inset 0 -3px 0 #F59E0B; }
+table.tbl.hr thead th.fz-edge.filtered {
+  box-shadow: inset -1px 0 0 #000000, 2px 0 0 rgba(0, 0, 0, .35), inset 0 -3px 0 #F59E0B; }
+
+/* 结算标准弹层 */
+.wf-pop.hr-target-pop { width: 396px; }
+.hr-target-pop .hrt-row { display: flex; align-items: center; gap: 8px;
+  flex-wrap: wrap; margin: 12px 0 6px; }
+.hr-target-pop .hrt-row label { font-weight: 700; color: #1F2937; white-space: nowrap; }
+.hr-target-pop .hrt-row input.hrt-n { width: 78px; height: 28px; padding: 0 7px;
+  border: 1px solid #C7D2E5; border-radius: 5px; font-size: 12px; text-align: center; }
+.hr-target-pop .hrt-row .ss-hint { flex: 1 1 100%; font-size: 11px; color: #6B7280;
+  line-height: 1.6; }
+
+/* v3.57.12：规模汇总「规模目标 Wxx」表头可直接改标题 */
+table.tbl.wf-scale-table thead th[data-scale-head="target"] { cursor: text; }
+table.tbl.wf-scale-table thead th[data-scale-head="target"]:hover { background: #FFF7DF; color: #1F2937; }
+table.tbl.wf-scale-table thead th[data-scale-head="target"]:focus {
+  outline: 2px solid #3B82F6; outline-offset: -2px; background: #FFFFFF;
+  color: #1F2937; caret-color: #1F2937; }
+
+/* v3.57.36：面板里横向滑到边界时，不要带着整页 / 整个面板一起左右移动 */
+html, body.wf-page { overflow-x: clip; overscroll-behavior-x: none; }
+.tbl-scroll.wf-scroll, .tbl-scroll.hr-scroll, .tbl-scroll.hr-analysis-scroll {
+  overscroll-behavior-x: contain;
+}
+
+/* 流失列：有数字时标红提示 */
+table.tbl.wf td.cell-lost { color: #B91C1C; font-weight: 800; }
+
+/* 流失骑手明细：流失日前 7 天完单 */
+td.lost-series { white-space: nowrap; }
+td.lost-series .lost-cell { display: inline-flex; flex-direction: column; align-items: center;
+  gap: 1px; margin-right: 6px; font-size: 10px; color: #6B7280; }
+td.lost-series .lost-cell b { font-size: 12px; color: #111827; font-variant-numeric: tabular-nums; }
+td.lost-series .lost-cell.is-zero b { color: #CBD5E1; font-weight: 400; }
+td.sfd-name em { display: block; font-style: normal; font-size: 10.5px; color: #9CA3AF; }
+
+/* v3.57.95：骑手明细（入职 / 离职 / 首跑 / 流失）显示人资商；无人资商标「自招」 */
+.wf-scale-first table.sfd-table td.sp-company { white-space: nowrap; color: #374151; }
+.wf-scale-first table.sfd-table td.sp-company.is-self { color: #6B7280; }
+.wf-scale-first table.sfd-table td.sp-company.is-unknown { color: #9CA3AF; }
+
+/* v3.57.95：明细弹窗多了一列「人资商」，放宽弹窗宽度 */
+.wf-pop.wf-scale-first.wf-scale-people { width: 920px; }
+.wf-pop#scale-first-pop { width: 840px; }
+
+/* v3.58.3：表格上方统计行右侧的「导出 CSV」 */
+.wf-note { display: flex; align-items: center; gap: 10px; }
+.wf-note-text { flex: 1 1 auto; text-align: center; }
+.wf-note-export { flex: none; font-size: 11.5px; padding: 4px 10px; }
