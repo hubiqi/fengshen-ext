@@ -1,0 +1,6 @@
+{
+  "version": "3.67.54",
+  "notes": "物流履约安全AI大脑页「我的待办」区域新增「AI大脑使用预警」卡片：统计当天（Asia/Shanghai）安小蜜聊天记录中带「已完成」步骤标题的有效 AI 回答次数 / 目标 13 次 = 完成率（13 次 = 100%）；分页读取 getFeedbackListFs（走统一接口 SDK），聊天面板新回答 / 每 30 秒 / 手动刷新自动重算，未达标红色预警显示还差几次，达标显示已达标。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.54/fengshen-ext-v3.67.54.zip",
+  "published_at": "2026-12-18"
+}
