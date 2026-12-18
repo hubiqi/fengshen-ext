@@ -1,0 +1,6 @@
+{
+  "version": "3.67.55",
+  "notes": "质量运营违规单明细弹层新增「站长反馈备注」列：支持逐单手动输入（最多 500 字，自动保存在本机浏览器，重新打开仍保留），支持按备注排序 / 筛选，导出 CSV 与 Excel（轨迹图）时同步带出。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.55/fengshen-ext-v3.67.55.zip",
+  "published_at": "2026-12-18"
+}
