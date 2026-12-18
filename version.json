@@ -1,0 +1,6 @@
+{
+  "version": "3.67.44",
+  "notes": "考核看板「规划单量」改取排班统计「全天」时段行的预估单量（不再累加各时段，避免各时段取整误差导致规划口径不准）；各时段预估单量仍保留用于时段矩阵；个别片区无全天行时兜底回退时段合计。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.44/fengshen-ext-v3.67.44.zip",
+  "published_at": "2026-12-18"
+}
