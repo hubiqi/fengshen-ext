@@ -1,0 +1,6 @@
+{
+  "version": "3.67.49",
+  "notes": "地理围栏设置「商圈片」模式：点击地图商圈片自动聚焦——用蓝色矩形框框住该商圈片全部站点，隐藏其他商圈片围栏及骑手，并自动缩放地图刚好显示该商圈片；点击地图空白/其他区域退出聚焦，恢复全部商圈片与骑手显示；下拉选择商圈片同步聚焦。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.49/fengshen-ext-v3.67.49.zip",
+  "published_at": "2026-12-18"
+}
