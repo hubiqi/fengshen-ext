@@ -1,0 +1,6 @@
+{
+  "version": "3.67.59",
+  "notes": "质量运营缓存口径修正：出勤 T-1 及更早、坏单/违规 T-7 之前在点击「立即刷新」后仍直接复用本机缓存，只强制回刷 T0 与近 7 天（T-7~T0）；历史缓存缺失时自动补拉，进度显示缓存命中分段。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.59/fengshen-ext-v3.67.59.zip",
+  "published_at": "2026-12-20"
+}
