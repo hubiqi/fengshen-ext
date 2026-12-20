@@ -1,0 +1,6 @@
+{
+  "version": "3.67.58",
+  "notes": "修复二进制下载 DataView 报错：SW 下载 xlsx 增加 base64 回传，SDK 与各模块 FETCH_BINARY 统一解码，兼容旧 ArrayBuffer 并在无效时回退直连；出勤明细 / 炸班次恢复。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.58/fengshen-ext-v3.67.58.zip",
+  "published_at": "2026-12-20"
+}
