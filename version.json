@@ -1,0 +1,6 @@
+{
+  "version": "3.67.56",
+  "notes": "质量运营：违规单 / 坏单明细新增本机分段缓存 —— 出勤明细 T+1 后按段缓存，违规单（申诉明细）与坏单（考核运单 6 标签）也按 2 天段缓存到 chrome.storage.local（unlimitedStorage），刷新页面/切换视图时只回刷近 7 天（T-7~T0），T-8 及更早直接复用缓存（坏单超 5 天不再变化），「立即刷新」强制全部重拉覆盖；另外修复了重复读取时的无效请求与近 7 天兜底限流逻辑。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.56/fengshen-ext-v3.67.56.zip",
+  "published_at": "2026-12-20"
+}
