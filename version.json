@@ -1,0 +1,6 @@
+{
+  "version": "3.67.60",
+  "notes": "质量运营违规单明细：「运单号」下方标注是否命中考核（命中考核运单明细 6 个坏单标签才算坏单，未命中不算；考核未取到时单独提示），导出 CSV / 带轨迹图 Excel 同步增加「是否命中考核」列。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.60/fengshen-ext-v3.67.60.zip",
+  "published_at": "2026-12-20"
+}
