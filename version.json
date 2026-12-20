@@ -1,0 +1,6 @@
+{
+  "version": "3.67.57",
+  "notes": "质量运营「炸班次」取数修复：出勤明细分段失败自动重试 3 次、单段失败不再清空全部出勤（保留其它已成功分段并在页面显示具体错误）；不再把空出勤写进共享缓存，并自动忽略历史空出勤缓存，避免整月复用 0 行出勤导致炸班次空白。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.57/fengshen-ext-v3.67.57.zip",
+  "published_at": "2026-12-20"
+}
