@@ -1,0 +1,6 @@
+{
+  "version": "3.67.62",
+  "notes": "三方人资监控订单改取骑手近6个月骑手账单：按骑手id匹配汇总排班内+排班外单量（替代不准的线索finishOrderNum），主表新增「近6个月单量」列，结算分析总订单量/待确认订单/单均成本同步重算（订单按骑手去重），后台补取不阻塞主表。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.62/fengshen-ext-v3.67.62.zip",
+  "published_at": "2026-12-21"
+}
