@@ -1,0 +1,6 @@
+{
+  "version": "3.67.64",
+  "notes": "修复工具页更新检查在旧版扩展上的兼容：旧版外壳拦截更新消息时不再报「消息类型不在白名单」，检查自动改页面直连 GitHub，立即更新给出新版 zip 下载地址 / 一键复制，并提示解压覆盖后重新加载；升级到本版后即可在页面内一键自动更新。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.64/fengshen-ext-v3.67.64.zip",
+  "published_at": "2026-12-21"
+}
