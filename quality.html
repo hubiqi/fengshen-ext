@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>质量运营 · 炸班次 / 坏单 日期矩阵</title>
+  <link rel="stylesheet" href="dashboard.css?v=3.67.61">
+  <link rel="stylesheet" href="quality.css?v=3.67.61">
+</head>
+<body class="ql-page">
+
+<!-- 工具条 -->
+<div class="toolbar" id="toolbar">
+  <div class="tb-left">
+    <strong>质量运营</strong>
+    <span class="tb-ver" id="tb-ver"></span>
+    <span class="tb-sub" id="sub">正在读取当前浏览器登录态…</span>
+    <span class="ql-state" id="ql-state"></span>
+  </div>
+  <div class="tb-right">
+    <div class="date-pick">
+      <span class="dp-label">日期</span>
+      <input type="date" id="ql-start" aria-label="开始日期" title="开始日期">
+      <span class="scale-tilde">~</span>
+      <input type="date" id="ql-end" aria-label="结束日期" title="结束日期">
+    </div>
+    <button id="btn-full-month" class="ghost date-quick" title="当前整月（1 号 ~ 月底）"><span class="dq-dot"></span>全月</button>
+    <button id="btn-last-7" class="ghost date-quick" title="近 7 天：T-7 ~ T-1（不含今天）">近7天</button>
+    <button id="btn-allday" class="ghost" title="设置「全天」班次的达标标准（完单量 / 有效在线时长），可编辑">全天标准 <b id="allday-cfg">18单 / 6小时</b></button>
+    <button id="btn-t0-allday" class="ghost" title="今天（T0）是否把「全天」汇总行也算炸班：默认关（一天没过完判不准），打开后仅供参考">T0 全天 <b id="t0-allday-cfg">关</b></button>
+    <div class="ql-dims" role="group" aria-label="维度切换">
+      <button class="ql-dim active" id="dim-agency" data-dim="agency" title="整商：全部站点汇总">整商</button>
+      <button class="ql-dim" id="dim-area" data-dim="area" title="按商圈片查看">商圈片</button>
+      <button class="ql-dim" id="dim-site" data-dim="site" title="按站点查看">站点</button>
+      <button class="ql-dim" id="dim-rider" data-dim="rider" title="按骑手查看">骑手</button>
+    </div>
+    <div class="ql-views" role="group" aria-label="视图切换">
+      <button class="ql-view active" id="view-shift" data-view="shift" title="每个日期 × 每个班次：绿 = 有排班且全部达标，红 = 有排班且有未达标，点击看骑手明细">炸班次</button>
+      <button class="ql-view" id="view-bad" data-view="bad" title="每个日期 × 坏单类型：绿 = 无坏单，红 = 有坏单（显示单数），点击看订单明细">坏单</button>
+      <button class="ql-view" id="view-viol" data-view="viol" title="申诉明细（违规处罚）里的违规单（已剔除超时）：按日期 × 违规分类统计，点击看违规单明细，可导出 CSV">违规单</button>
+    </div>
+    <button id="btn-ql-export" class="ghost" title="导出当前日期范围内的违规单明细 CSV（违规单号 / 运单号 / 骑手 / 站点 / 违规类型 / 申诉状态；不含图片）" hidden>导出 CSV</button>
+    <button id="btn-ql-xlsx" class="ghost" title="导出违规单明细 Excel，并把「轨迹全局 / 轨迹特写」两列图片嵌进单元格" hidden>导出 Excel（轨迹图）</button>
+    <button id="btn-ql-mask-fake" class="ghost" title="开关：从违规单矩阵、明细与 CSV/Excel 导出中屏蔽「经核实，骑士虚假报备了商户出货慢/出餐慢」的违规单" hidden>屏蔽虚假报备出餐慢 <b id="ql-mask-fake-state">关</b></button>
+    <button id="btn-late-early" class="ghost" title="按天或日期区间查询骑手每日迟到早退（含骑手历史状态查询入口）">迟到早退</button>
+    <button id="btn-refresh" class="primary" title="重新拉取本月出勤明细与坏单明细">立即刷新</button>
+  </div>
+</div>
+
+<div class="notice" id="notice" hidden></div>
+
+<div class="progress-wrap" id="progress-wrap" hidden>
+  <div class="progress"><div class="bar" id="bar"></div></div>
+  <span class="progress-text" id="progress-text">准备中…</span>
+</div>
+
+<main id="sheet">
+  <div class="ql-title" id="ql-title"></div>
+  <div class="tbl-scroll" id="matrix-wrap"></div>
+  <div class="doc-foot small" id="ql-foot"></div>
+</main>
+
+<!-- 单元格详情弹层（挂在 #sheet 外，不出现在导出画面里） -->
+<div class="ql-pop-mask" id="ql-pop-mask" hidden>
+  <div class="ql-pop" id="ql-pop" role="dialog" aria-modal="true">
+    <div class="ql-pop-head">
+      <strong id="ql-pop-title">明细</strong>
+      <span class="ql-pop-acts">
+        <button id="ql-pop-mask-fake" class="ghost" type="button" title="开关：在当前违规单明细中屏蔽/显示虚假报备出餐慢的违规单" hidden>屏蔽虚假报备出餐慢 <b id="ql-pop-mask-fake-state">关</b></button>
+        <button id="ql-pop-export" class="ghost" title="把当前明细导出为 Excel，轨迹图（全局 / 特写）直接嵌进单元格（CSV 不支持嵌图）" hidden>导出 Excel（轨迹图）</button>
+        <button id="ql-pop-newtab" class="ghost" title="在独立标签页查看明细（面板内弹窗受限时用）">↗ 新标签</button>
+        <button id="ql-pop-close" class="ghost" title="关闭（Esc）">×</button>
+      </span>
+    </div>
+    <div class="ql-pop-body" id="ql-pop-body"></div>
+  </div>
+</div>
+
+<!-- v3.57.20：坏单明细里点运单号，插件内直接看运单详情 -->
+<div class="ql-order-mask" id="ql-order-mask" hidden>
+  <div class="ql-order" role="dialog" aria-modal="true" aria-label="运单详情">
+    <div class="ql-order-head">
+      <strong id="ql-order-title">运单详情</strong>
+      <button id="ql-order-close" class="ghost" title="关闭（Esc）">×</button>
+    </div>
+    <div class="ql-order-body" id="ql-order-body"></div>
+  </div>
+</div>
+
+<!-- v3.67.7：质量运营运单详情改用风神原生页面（iframe 内嵌，弹窗可滚动） -->
+<div class="ql-native-mask" id="ql-native-mask" hidden>
+  <div class="ql-native" role="dialog" aria-modal="true" aria-label="运单详情">
+    <div class="ql-native-head">
+      <strong>运单详情</strong>
+      <span id="ql-native-sub"></span>
+      <button id="ql-native-close" class="ghost" title="关闭（Esc）">×</button>
+    </div>
+    <div class="ql-native-body"><iframe id="ql-native-frame" title="风神原生运单详情"></iframe></div>
+  </div>
+</div>
+
+<!-- v3.58.50：违规单的申诉详情（申诉进度 / 原因 / 说明 / 图片） -->
+<div class="ql-order-mask" id="ql-appeal-mask" hidden>
+  <div class="ql-order ql-appeal" role="dialog" aria-modal="true" aria-label="申诉详情">
+    <div class="ql-order-head">
+      <strong id="ql-appeal-title">申诉详情</strong>
+      <button id="ql-appeal-close" class="ghost" title="关闭（Esc）">×</button>
+    </div>
+    <div class="ql-order-body" id="ql-appeal-body"></div>
+  </div>
+</div>
+
+<!-- v3.57.22：报备图片 / 视频 / 录音在线查看（不下载） -->
+<div class="ql-media-mask" id="ql-media-mask" hidden>
+  <div class="ql-media-box" role="dialog" aria-modal="true">
+    <button class="ql-media-close" id="ql-media-close" title="关闭（Esc）">×</button>
+    <div class="ql-media-body" id="ql-media-body"></div>
+    <div class="ql-media-cap" id="ql-media-cap"></div>
+  </div>
+</div>
+
+<!-- v3.67.0：违规单轨迹 —— 与后端「配送轨迹」同款可交互地图（全局 / 特写 / ±缩放） -->
+<div class="ql-map-mask" id="ql-map-mask" hidden>
+  <div class="ql-map" role="dialog" aria-modal="true" aria-label="配送轨迹">
+    <div class="ql-map-head">
+      <strong>配送轨迹</strong>
+      <em id="ql-map-title"></em>
+      <button class="ql-map-close" id="ql-map-closebtn" type="button" title="关闭（Esc）">×</button>
+    </div>
+    <div class="ql-map-body" id="ql-map-body"></div>
+  </div>
+</div>
+
+<!-- v3.67.14：骑手历史时刻状态查询（是否在线 / 是否背单） -->
+<!-- v3.67.23：迟到早退（含骑手历史状态查询入口） -->
+<div class="ql-le-mask" id="ql-le-mask" hidden>
+  <div class="ql-le" role="dialog" aria-modal="true" aria-label="迟到早退查询">
+    <div class="ql-le-head">
+      <strong>迟到早退</strong>
+      <em>只统计午高峰 / 晚高峰 / 夜宵2 · 迟到：班次开始后20分钟区间内全程不在线且0背单；早退：班次最后30分钟内不在线且0背单累计≥5分00秒（精确到秒）</em>
+      <button id="ql-le-close" class="ghost" type="button" title="关闭（Esc）">×</button>
+    </div>
+    <div class="ql-le-body">
+      <div class="ql-le-form">
+        <label>开始日期
+          <input id="ql-le-start" type="date">
+        </label>
+        <span class="ql-le-tilde">~</span>
+        <label>结束日期
+          <input id="ql-le-end" type="date">
+        </label>
+        <button id="ql-le-go" class="primary" type="button">查询</button>
+        <button id="btn-rider-state" class="ghost" type="button" title="查询单个骑手某天是否在线、是否背单及当日排班时间线">骑手历史查询</button>
+      </div>
+      <div class="ql-le-quick">
+        <button id="ql-le-today" class="ghost" type="button">今天</button>
+        <button id="ql-le-yday" class="ghost" type="button">昨天</button>
+        <button id="ql-le-7" class="ghost" type="button">近7天</button>
+        <span class="ql-le-rule">只统计班次：午高峰 / 晚高峰 / 夜宵2 · 迟到=班次开始后20分钟「全程不在线且无背单」；早退=班次最后30分钟内「不在线且无背单」累计≥5分00秒（精确到秒）（同一天可同时命中）</span>
+      </div>
+      <div class="ql-le-result" id="ql-le-result">
+        <div class="ql-state-tip">选择日期或日期区间后点「查询」，按站点列出涉及迟到/早退的骑手（跨全部站点，只统计午高峰 / 晚高峰 / 夜宵2，背单运单通过运单查询接口按运单生成时间批量导出）。<br>需要看单个骑手某天的在线/背单时间线，点「骑手历史查询」。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="ql-state-mask" id="ql-state-mask" hidden>
+  <div class="ql-state" role="dialog" aria-modal="true" aria-label="骑手历史状态查询">
+    <div class="ql-state-head">
+      <strong>骑手历史状态查询</strong>
+      <em>查某天是否在线、是否背单</em>
+      <button id="ql-state-close" class="ghost" type="button" title="关闭（Esc）">×</button>
+    </div>
+    <div class="ql-state-body">
+      <div class="ql-state-form">
+        <label>骑手ID
+          <input id="ql-state-kid" type="text" inputmode="numeric" placeholder="knightId，如 1163195086" autocomplete="off">
+        </label>
+        <label>日期
+          <input id="ql-state-time" type="date">
+        </label>
+        <button id="ql-state-go" class="primary" type="button">查询</button>
+      </div>
+      <div class="ql-state-result" id="ql-state-result">
+        <div class="ql-state-tip">输入骑手 ID 和日期，点「查询」（自动识别骑手所属站点，无需选择站点）。<br>
+          给出当天在线上下线记录、所选班次的背单明细与排班时间线，并列出「有排班 · 0背单 · 不在线」的时段；点击班次可只看该班次，背单明细与时间线同步变化。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- v3.48.0：全天班次达标标准设置（本机记忆） -->
+<div class="ql-cfg-mask" id="ql-cfg-mask" hidden>
+  <div class="ql-cfg" role="dialog" aria-modal="true">
+    <div class="ql-cfg-head"><strong>全天班次达标标准</strong><button id="ql-cfg-close" class="ghost" title="关闭">×</button></div>
+    <div class="ql-cfg-body">
+      <p>「全天」班次<b>不采信系统「是否达成」标记</b>，按下述两个条件判定；<b>两项同时满足</b>才算达标，否则计为炸班。</p>
+      <label>完单量 ≥ <input id="cfg-orders" type="number" min="0" max="200" step="1"> 单</label>
+      <label>有效在线时长 ≥ <input id="cfg-hours" type="number" min="0" max="24" step="0.5"> 小时</label>
+      <p class="ql-cfg-tip">有效时长取自出勤明细「有效在线时长」列（如 11小时06分钟 = 11.1 小时；实时快照取「全天有效在线时长」）。修改后矩阵立即重算、无需重新取数，设置只保存在本机。</p>
+    </div>
+    <div class="ql-cfg-acts">
+      <button id="cfg-reset" class="ghost">恢复默认（18单 / 6小时）</button>
+      <button id="cfg-save" class="primary">保存并重算</button>
+    </div>
+  </div>
+</div>
+
+<script src="shim.js?v=3.67.61"></script>
+<script src="swipe-guard.js?v=3.67.61"></script>
+<script src="api/fengshen-api.js?v=3.67.61"></script>
+<script src="daycache.js?v=3.67.61"></script>
+<script src="xlsx.js?v=3.67.61"></script>
+<script src="auto-refresh.js?v=3.67.61"></script>
+<script src="knightcontrol.js?v=3.67.61"></script>
+<script src="quality.js?v=3.67.61"></script>
+</body>
+</html>

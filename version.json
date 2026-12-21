@@ -1,0 +1,6 @@
+{
+  "version": "3.67.61",
+  "notes": "运力模块骑手明细弹窗（入职 / 离职 / 首跑 / 流失 / 今日首跑判定）宽度自适应：弹窗随内容收放、表格改 auto 布局不再文字重叠或裁列，窄屏自动折行 + 弹窗内横向滚动。",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.61/fengshen-ext-v3.67.61.zip",
+  "published_at": "2026-12-21"
+}
