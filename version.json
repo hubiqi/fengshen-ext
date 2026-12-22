@@ -1,0 +1,6 @@
+{
+  "version": "3.67.73",
+  "notes": "悬浮面板新增切换代理商：同源弹窗选择总商/城市合作商，切换后自动重开面板并保留原页签",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.73/fengshen-ext-v3.67.73.zip",
+  "published_at": "2026-12-22"
+}
