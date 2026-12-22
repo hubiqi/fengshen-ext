@@ -1,0 +1,6 @@
+{
+  "version": "3.67.68",
+  "notes": "修复运力模块详情列一直显示省略号：三组明细各自完成后立即渲染 + 违规/坏单与质量运营共用 T-3 缓存 + 限频不再切通道放大请求",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.68/fengshen-ext-v3.67.68.zip",
+  "published_at": "2026-12-22"
+}
