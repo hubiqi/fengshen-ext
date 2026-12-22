@@ -1,0 +1,6 @@
+{
+  "version": "3.67.72",
+  "notes": "修复骑手历史定位时间横条与所选时间对不上：横条固定 00:00~24:00 满一天，今天过当前时刻自动夹回此刻",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.72/fengshen-ext-v3.67.72.zip",
+  "published_at": "2026-12-22"
+}
