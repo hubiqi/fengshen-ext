@@ -1,0 +1,6 @@
+{
+  "version": "3.67.66",
+  "notes": "质量运营违规单缓存口径优化：以旧缓存最新日期 T 为锚，只取 T-3 之后（含 T-3）的违规单回查匹配考核单，更早复用缓存不再重复回查",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.66/fengshen-ext-v3.67.66.zip",
+  "published_at": "2026-12-22"
+}
