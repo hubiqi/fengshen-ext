@@ -1,0 +1,6 @@
+{
+  "version": "3.67.69",
+  "notes": "修复运力模块 T0 单量一直为 0：实时考勤快照科学计数法站点id 改用站点名称映射真实站点id",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.69/fengshen-ext-v3.67.69.zip",
+  "published_at": "2026-12-22"
+}
