@@ -1,0 +1,6 @@
+{
+  "version": "3.67.65",
+  "notes": "修复地理围栏设置加载不到网格：AGW queryGridInfo 补 x-shard 请求头 + 桥接透传请求头",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.65/fengshen-ext-v3.67.65.zip",
+  "published_at": "2026-12-22"
+}
