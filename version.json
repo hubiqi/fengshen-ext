@@ -1,0 +1,6 @@
+{
+  "version": "3.67.75",
+  "notes": "切换代理商后站点列表与数据缓存按代理商持久复用：切换不再清缓存，各模块按代理商 id 隔离并复用各自站点/数据缓存，修复切换城市后旧站点 ID 报没有该团队的数据权限",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.75/fengshen-ext-v3.67.75.zip",
+  "published_at": "2026-12-22"
+}
