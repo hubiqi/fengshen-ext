@@ -1,0 +1,6 @@
+{
+  "version": "3.67.74",
+  "notes": "修复切换代理商后旧站点ID/旧代理商缓存未清理：切换时清站点筛选、片区映射、共享缓存、顶部合作商名称ID同步更新",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.74/fengshen-ext-v3.67.74.zip",
+  "published_at": "2026-12-22"
+}
