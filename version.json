@@ -1,0 +1,6 @@
+{
+  "version": "3.67.67",
+  "notes": "修复悬浮面板内运力模块等页面先直连报 Failed to fetch 并弹提示：面板/外壳内默认直走静默桥接，不再先撞直连失败",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.67/fengshen-ext-v3.67.67.zip",
+  "published_at": "2026-12-22"
+}
