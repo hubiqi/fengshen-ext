@@ -1,0 +1,6 @@
+{
+  "version": "3.67.70",
+  "notes": "工具页新增骑手历史定位查询：ID/姓名查询、同名选骑手ID、前后30分钟分段进度条拉取 + 轨迹地图/时间进度条",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.70/fengshen-ext-v3.67.70.zip",
+  "published_at": "2026-12-22"
+}
