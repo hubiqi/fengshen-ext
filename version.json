@@ -1,0 +1,6 @@
+{
+  "version": "3.67.76",
+  "notes": "实时出勤迟到命中骑手口径改为前20分钟全程不在线（不管有没有背单），进度条沿用四色逻辑区分不在线有背单/0背单",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.76/fengshen-ext-v3.67.76.zip",
+  "published_at": "2026-12-23"
+}
