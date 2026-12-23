@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工具 · 考勤明细 / 离职申请 / 骑手背单 / 地理围栏设置 / 骑手历史定位查询</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=3.67.77">
+  <link rel="stylesheet" href="tools.css?v=3.67.77">
+</head>
+<body>
+
+<header class="tl-bar">
+  <div class="tl-bar-l">
+    <strong>工具</strong>
+    <span class="tl-ver" id="tb-ver"></span>
+    <span class="tl-sub" id="tl-sub">考勤明细 · 离职申请 · 骑手背单 · 地理围栏设置 · 骑手历史定位查询</span>
+  </div>
+  <div class="tl-bar-r">
+    <button id="tl-upd-btn" class="ghost tl-upd-btn" type="button" title="检查插件更新（对比 GitHub 上的最新版本）"><span class="tl-upd-dot" id="tl-upd-dot" hidden></span>检查更新</button>
+    <button id="tl-channel" class="ghost" type="button" title="取数通道：直连 / 静默桥接（直连失败会自动切换）">通道：直连</button>
+    <button id="tl-newtab" class="ghost" type="button" title="在独立标签页打开本工具">↗ 新标签</button>
+  </div>
+</header>
+
+<div class="tl-upd-panel" id="tl-upd-panel" hidden role="dialog" aria-label="插件更新">
+  <div class="tl-upd-head">
+    <strong>插件更新</strong>
+    <span class="tl-upd-cur" id="tl-upd-cur"></span>
+    <button class="tl-upd-close" id="tl-upd-close" type="button" aria-label="关闭" title="关闭">×</button>
+  </div>
+  <div class="tl-upd-msg info" id="tl-upd-msg"></div>
+  <div class="tl-upd-notes" id="tl-upd-notes" hidden></div>
+  <div class="tl-upd-actions" id="tl-upd-actions"></div>
+</div>
+
+<main class="tl-wrap">
+  <div class="tl-tabs" role="tablist">
+    <button class="tl-tab on" id="tl-tab-att" type="button" role="tab" aria-selected="true">考勤明细导出</button>
+    <button class="tl-tab" id="tl-tab-resign" type="button" role="tab" aria-selected="false">离职申请导出</button>
+    <button class="tl-tab" id="tl-tab-knight" type="button" role="tab" aria-selected="false">骑手背单</button>
+    <button class="tl-tab" id="tl-tab-geo" type="button" role="tab" aria-selected="false">地理围栏设置</button>
+    <button class="tl-tab" id="tl-tab-loc" type="button" role="tab" aria-selected="false">骑手历史定位查询</button>
+  </div>
+
+  <section class="tl-card" id="tl-card-att">
+    <div class="tl-head">
+      <h1>考勤明细批量导出</h1>
+      <p>平台「出勤统计 → 导出明细数据」单次最多 7 天。这里按 7 天自动分段拉取并合并成一个 CSV，Excel 直接打开。</p>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">时间区间</span>
+      <input type="date" id="tl-start" aria-label="开始日期">
+      <span class="tl-tilde">~</span>
+      <input type="date" id="tl-end" aria-label="结束日期">
+      <button class="ghost" id="tl-quick-7" type="button">最近 7 天</button>
+      <button class="ghost" id="tl-quick-month" type="button">本月</button>
+      <button class="ghost" id="tl-quick-last" type="button">上月</button>
+      <span class="tl-days" id="tl-days"></span>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">站点</span>
+      <div class="tl-sites">
+        <button class="tl-site-btn" id="tl-site-btn" type="button">正在读取站点…</button>
+        <div class="tl-pop" id="tl-site-pop" hidden>
+          <div class="tl-pop-head">
+            <input id="tl-site-search" placeholder="搜索站点名称 / ID">
+            <button class="ghost" id="tl-site-all" type="button">全选</button>
+            <button class="ghost" id="tl-site-none" type="button">清空</button>
+          </div>
+          <div class="tl-site-list" id="tl-site-list"></div>
+          <div class="tl-pop-foot">
+            <span id="tl-site-count"></span>
+            <button class="primary" id="tl-site-ok" type="button">确定</button>
+          </div>
+        </div>
+      </div>
+      <span class="tl-hint" id="tl-site-hint"></span>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">导出</span>
+      <button class="primary" id="tl-run" type="button">开始导出</button>
+      <button class="ghost" id="tl-cancel" type="button" hidden>停止</button>
+      <span class="tl-status" id="tl-status"></span>
+    </div>
+
+    <div class="tl-prog" id="tl-prog" hidden>
+      <div class="tl-prog-bar"><i id="tl-bar-fill"></i></div>
+      <div class="tl-prog-text" id="tl-prog-text"></div>
+    </div>
+
+    <div class="tl-log" id="tl-log"></div>
+
+    <div class="tl-note" id="tl-note">
+      <b>口径</b>：数据来自「出勤统计 → 导出明细数据」（<code>exportStatisticsDetail/1.0</code>），列与平台导出一致；
+      单次请求 7 天、段间自动限速，合并后只下载一个 CSV。今天的数据一般 T+1 才结算，当天可能为空或不完整；
+      有效时长 / 是否达成等口径以平台为准，本工具不做二次判定。同一位骑手若同时挂在多个站点下，
+      平台明细本来就会逐站各出一行（常见于「休」在 A 站、「未排班」在 B 站），本工具按原样合并、不去重。
+    </div>
+  </section>
+
+  <section class="tl-card" id="tl-card-resign" hidden>
+    <div class="tl-head">
+      <h1>离职申请导出</h1>
+      <p>读取「离职审核（新）」的全部申请，按站点 / 状态 / 发起日期 / 关键词筛选后导出 CSV；手机号沿用平台返回的脱敏结果。</p>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">筛选</span>
+      <select id="rs-site" aria-label="站点"><option value="">全部站点</option></select>
+      <select id="rs-status" aria-label="申请状态"><option value="">全部状态</option></select>
+      <input id="rs-kw" placeholder="姓名 / 骑手ID / 手机号" aria-label="关键词">
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">发起日期</span>
+      <input type="date" id="rs-start" aria-label="发起开始日期">
+      <span class="tl-tilde">~</span>
+      <input type="date" id="rs-end" aria-label="发起结束日期">
+      <button class="ghost" id="rs-clear-date" type="button">清空</button>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">导出</span>
+      <button class="ghost" id="rs-refresh" type="button">刷新数据</button>
+      <button class="primary" id="rs-run" type="button">导出 CSV</button>
+      <span class="tl-status" id="rs-status-text"></span>
+    </div>
+
+    <div class="tl-sum" id="rs-sum">正在读取离职申请…</div>
+    <div class="tl-log" id="rs-log"></div>
+
+    <div class="tl-note">
+      <b>口径</b>：数据来自「离职审核（新）」（<code>knightSepAgrmtFsWeb.listPage/1.0</code>），按发起时间倒序，一次读取全部页；
+      CSV 共 13 列（发起时间 / 所属站点 / 站点ID / 骑手ID / 骑手姓名 / 手机号 / 期望离职时间 / 协议离职时间 / 申请状态 / 状态码 / 离职原因 / 员工ID / 组织编码）。
+      「期望离职时间」是骑手申请时填的，「协议离职时间」是审核确认后的实际离职日期，两者常相差几天。
+      本页只导出「离职审核（新）」列表，不含「离职记录」归档；手机号平台返回时已脱敏（如 180*****430）。
+    </div>
+  </section>
+
+  <section class="tl-card" id="tl-card-knight" hidden>
+    <div class="tl-head">
+      <h1>骑手背单能力</h1>
+      <p>读取「骑手单量 → 骑手背单能力」全部站点的骑手最大背单数，按站点并发请求；单次请求约 0.3~0.6 秒，全部站点通常 1 秒内拿全。</p>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">筛选</span>
+      <select id="kl-site" aria-label="站点"><option value="">全部站点</option></select>
+      <input id="kl-kw" placeholder="姓名 / 骑手ID / 手机号 / 站点" aria-label="关键词">
+      <label class="kl-check"><input type="checkbox" id="kl-flag"> 只看非默认 / 失效中</label>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">操作</span>
+      <button class="ghost" id="kl-refresh" type="button">刷新数据</button>
+      <button class="primary" id="kl-export" type="button">导出 CSV</button>
+      <span class="tl-status" id="kl-status-text"></span>
+    </div>
+
+    <div class="kl-sum" id="kl-sum">正在读取各站点骑手背单…</div>
+    <div class="kl-table-wrap" id="kl-table-wrap"><div class="kl-empty">正在读取骑手背单…</div></div>
+    <div class="tl-log" id="kl-log"></div>
+
+    <div class="tl-note">
+      <b>口径</b>：数据来自风神「骑手单量 → 骑手背单能力」（<code>knightQuery.query/1.0</code>），按团队逐个查询、所有站点并发（最多 12 个并发），每个站点一次请求（单页 500 条，一般无需翻页）。
+      「背单能力」为骑手当前生效的最大背单数（<code>maxLoads</code>）；与默认值（<code>normalWeatherMaxLoads</code>）相同会标「默认」，
+      <code>recoverRemainingDays &gt; 0</code> 标「N 天后失效」；「调整」= 背单能力 − 默认背单（正数为高于默认、负数为低于默认）。
+      「最低下限 / 最高上限」为风神「修改背单量」弹窗允许设置的范围（与平台同一公式）：最低下限 = max(1, 默认背单 − 向下浮动)，最高上限 = 默认背单 + 向上浮动；新骑手未配置浮动时最低 1 单、最高 13 单，默认背单为空按 3 单计。
+      平台对无骑手数据的站点返回「暂无数据」，本页按空站点处理不视为失败；「骑手标签 / 能力排名 / 近 7 天单量 / 近 7 天在线时长 / 90 天完单」均沿用平台原值。
+      点击表头可切换排序（升序 → 降序 → 恢复默认按站点 + 能力排名）。
+    </div>
+  </section>
+
+  <section class="tl-card" id="tl-card-geofence" hidden>
+    <div class="tl-head">
+      <h1>地理围栏设置</h1>
+    </div>
+
+    <div class="tl-geo">
+      <div class="tl-geo-main">
+        <div class="tl-geo-top">
+          <div class="geo-mode-tabs" role="group" aria-label="围栏显示模式">
+            <button id="geo-mode-site" class="geo-mode-btn on" type="button" aria-pressed="true">站点</button>
+            <button id="geo-mode-area" class="geo-mode-btn" type="button" aria-pressed="false">商圈片</button>
+          </div>
+          <label class="tl-geo-team-label"><span id="geo-select-label">站点</span>
+            <select id="geo-team" aria-label="选择站点或商圈片"><option value="">全部站点</option></select>
+          </label>
+          <button id="geo-reload" class="ghost" type="button" title="强制重新拉取各站点网格围栏">重新加载</button>
+          <button id="geo-loc-refresh" class="ghost" type="button" title="立即同步各站点骑手实时定位（页签打开期间每 30 秒自动同步一次）">刷新定位</button>
+          <span class="tl-hint" id="geo-info">正在读取围栏数据…</span>
+        </div>
+        <div class="tl-geo-period-row">
+          <span class="geo-period-label">时段</span>
+          <div id="geo-periods" class="geo-period-tabs" role="group" aria-label="时段筛选"></div>
+          <span class="tl-hint" id="geo-period-hint">默认当前时段 · 显示该时段有排班的骑手 + 未排班但在线的骑手 · 选「全天」显示全部</span>
+        </div>
+        <div id="geo-map" class="tl-geo-map" aria-label="地理围栏地图"></div>
+        <div id="geo-fence-info" class="tl-geo-fence-info">—</div>
+        <div class="tl-geo-loc">
+          <span id="geo-loc-info">骑手定位：等待同步…</span>
+          <span class="tl-geo-legend" aria-label="骑手状态图例">
+            <span class="tl-geo-dot online"></span>在线
+            <span class="tl-geo-dot out"></span>出圈
+            <span class="tl-geo-dot offline"></span>离线
+          </span>
+        </div>
+      </div>
+
+      <aside class="tl-geo-side">
+        <div class="geo-switch-row">
+          <div class="geo-switch-copy">
+            <label class="geo-label" for="geo-exit-enabled">出圈提示</label>
+            <span class="geo-desc">打开后不管有没有背单，只要出圈离网格超过阈值距离即播报+气泡通知</span>
+          </div>
+          <label class="geo-switch"><input type="checkbox" id="geo-exit-enabled"><span class="geo-slider"></span></label>
+        </div>
+
+        <div class="geo-switch-row">
+          <div class="geo-switch-copy">
+            <label class="geo-label" for="geo-show-teamname">骑手所属站点名称</label>
+            <span class="geo-desc">关闭后骑手标签只显示骑手名称，不显示所属站点名</span>
+          </div>
+          <label class="geo-switch"><input type="checkbox" id="geo-show-teamname"><span class="geo-slider"></span></label>
+        </div>
+
+        <div class="geo-field">
+          <label for="geo-exit-distance">出圈提醒距离（米）</label>
+          <input type="number" id="geo-exit-distance" min="1" max="5000" step="1" value="30">
+        </div>
+
+        <div class="geo-field">
+          <label for="geo-alert-duration">无背单提醒时长（分钟）</label>
+          <input type="number" id="geo-alert-duration" min="1" max="120" step="1" value="10">
+          <span class="geo-field-hint">圈外且无待到店/待取货/待送达订单超过此时长则提醒</span>
+        </div>
+
+        <div class="geo-field">
+          <label for="geo-check-interval">检查间隔（秒）</label>
+          <input type="number" id="geo-check-interval" min="10" max="600" step="10" value="30">
+        </div>
+
+        <div class="geo-explain">
+          <div class="geo-explain-title">功能说明：</div>
+          <div>• 围栏范围由<b>服务端网格数据自动加载</b>，无需手动绘制</div>
+          <div>• 只监控<b>当前班次有排班且已出勤</b>的骑手</div>
+          <div>• 当骑手在围栏外且<b>无待到店、待取货、待送达订单</b>时开始计时</div>
+          <div>• 超过设置的提醒时长后，通过<b>语音播报</b>和<b>气泡通知</b>提醒</div>
+          <div>• 每名骑手超时后只提醒一次（回到围栏内或有新订单后重置）</div>
+        </div>
+
+        <div class="tl-geo-actions">
+          <button id="geo-cancel" class="ghost" type="button">取消</button>
+          <button id="geo-save" class="primary" type="button">保存设置</button>
+        </div>
+        <div class="tl-status" id="geo-status"></div>
+      </aside>
+    </div>
+
+    <div class="tl-note">
+      <b>说明</b>：围栏网格来自风神地图服务（<code>queryGridInfo</code>），打开页签自动拉取并在本机缓存 24 小时；点「重新加载」可强制重新拉取。
+      「站点」模式按站点显示原始网格围栏；切到「商圈片」模式后按现有站点→商圈片映射（与考核看板 / 运力模块 / 排班同一套，含本机动态映射）把同一商圈片下各站点的网格合并为商圈片围栏，可按商圈片筛选查看。
+      地图同时叠加各站点骑手实时定位（来自实时出勤监控 <code>listKnightAttendance</code> 的 <code>knightDetailVos[].location</code>，按站点并发请求）；默认按当前时段筛选，只显示该时段有排班的骑手 + 未排班但在线的骑手，可切换「全天」或其他有排班时段；页签打开期间每 **30 秒**自动同步一次，也可点「刷新定位」立即同步；绿色=在线、红色=出圈、灰色=离线。
+      右侧设置沿用原「蜂鸟风神监控面板 → 设置 → 地理围栏设置」的字段与默认值，保存后写入本机浏览器（<code>wb_geofence_config_v1</code>）。
+    </div>
+  </section>
+
+  <section class="tl-card" id="tl-card-loc" hidden>
+    <div class="tl-head">
+      <h1>骑手历史定位查询</h1>
+      <p>输入骑手 ID 或姓名查找骑手；同名骑手请点选对应骑手 ID；日期只选日期，时间用横条拖动并自动确认，拉取该时刻前后 30 分钟的历史定位。</p>
+    </div>
+
+    <div class="tl-field">
+      <span class="tl-label">骑手</span>
+      <input id="loc-kw" type="text" placeholder="骑手ID / 姓名" aria-label="骑手ID或姓名" autocomplete="off">
+      <button class="primary" id="loc-search" type="button">查询骑手</button>
+      <span class="tl-status" id="loc-status"></span>
+    </div>
+    <div class="loc-picks" id="loc-picks" hidden></div>
+
+    <div class="tl-field">
+      <span class="tl-label">日期</span>
+      <input type="date" id="loc-date" aria-label="查询日期">
+      <button class="ghost" id="loc-today" type="button">今天</button>
+      <button class="ghost" id="loc-now" type="button">此刻</button>
+      <button class="ghost" id="loc-pull" type="button" title="按当前日期和时间横条重新拉取前后 30 分钟">刷新轨迹</button>
+      <span class="tl-hint" id="loc-window"></span>
+    </div>
+
+    <div class="loc-time-bar">
+      <div class="loc-time-head">
+        <span class="loc-time-title">时间横条（拖动选择目标时间，自动确认并拉取前后 30 分钟）</span>
+        <span class="loc-time-value" id="loc-target-time">--:--:--</span>
+      </div>
+      <input type="range" id="loc-day-slider" class="loc-day-slider" min="0" max="86399" step="1" value="0" aria-label="一天时间横条">
+      <div class="loc-slider-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+    </div>
+
+    <div class="tl-prog" id="loc-prog" hidden>
+      <div class="tl-prog-bar"><i id="loc-bar-fill"></i></div>
+      <div class="tl-prog-text" id="loc-prog-text"></div>
+    </div>
+
+    <div class="tl-loc">
+      <div class="tl-loc-main">
+        <div class="tl-loc-map-wrap">
+          <div id="loc-map" class="tl-loc-map" aria-label="骑手历史定位地图"></div>
+          <div class="loc-map-badge" id="loc-map-badge" hidden></div>
+        </div>
+        <div class="tl-loc-map-info" id="loc-map-info">选择骑手并拉取后在地图上显示轨迹</div>
+      </div>
+      <aside class="tl-loc-side">
+        <div class="loc-panel">
+          <div class="loc-panel-title">当前骑手</div>
+          <div class="loc-rider-info" id="loc-rider-info">尚未选择骑手</div>
+        </div>
+        <div class="loc-panel">
+          <div class="loc-panel-title">时间进度（目标前后 30 分钟）</div>
+          <input type="range" id="loc-slider" class="loc-slider" min="-1800" max="1800" step="1" value="0" disabled aria-label="目标前后30分钟进度条">
+          <div class="loc-slider-labels"><span id="loc-range-start">-30分</span><span id="loc-range-mid">目标</span><span id="loc-range-end">+30分</span></div>
+          <div class="loc-cur" id="loc-cur-info">拉取轨迹后拖动进度条查看任意时刻位置</div>
+          <div class="loc-play-row">
+            <button class="ghost" id="loc-play" type="button" disabled>▶ 播放</button>
+            <span class="tl-hint" id="loc-offset"></span>
+          </div>
+        </div>
+        <div class="loc-panel">
+          <div class="loc-panel-title">轨迹点 <span class="loc-count" id="loc-count"></span></div>
+          <div class="loc-points" id="loc-points"><div class="loc-empty">暂无数据</div></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="tl-note">
+      <b>说明</b>：骑手列表来自风神「骑手背单能力」（<code>knightQuery.query/1.0</code>），同名骑手会列出骑手 ID / 站点供选择；历史定位来自风神「配送轨迹」同源接口 <code>queryHistoryLocations/1.0</code>（按 <code>teamId + knightId + start/end + period</code> 采样）。日期只选日期（默认今天），时间通过顶部时间横条拖动选择，松开即自动确认目标时间并按 3 段拉取前后各 30 分钟（共 60 分钟），拉取进度条填满后完成；右侧轨迹回放条覆盖 −30:00 ~ +30:00，拖动即可查看该时刻最近的定位点并在右侧列出全部轨迹点。定位点为风神历史记录原值，超出平台保留期或骑手当时未上线时可能为空。
+    </div>
+  </section>
+</main>
+
+<script src="shim.js?v=3.67.77"></script>
+<script src="swipe-guard.js?v=3.67.77"></script>
+<script src="api/fengshen-api.js?v=3.67.77"></script>
+<script src="xlsx.js?v=3.67.77"></script>
+<script src="vendor/leaflet/leaflet.js?v=3.67.77"></script>
+<script src="tools.js?v=3.67.77"></script>
+</body>
+</html>

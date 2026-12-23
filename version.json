@@ -1,0 +1,6 @@
+{
+  "version": "3.67.77",
+  "notes": "修复迟到命中窗口结束后打开页面时误把当前背单当作窗口内有背单（黎伟洪显示橙色），未跟踪按0背单显示并标注",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.77/fengshen-ext-v3.67.77.zip",
+  "published_at": "2026-12-23"
+}
