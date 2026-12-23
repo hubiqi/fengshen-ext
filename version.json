@@ -1,0 +1,6 @@
+{
+  "version": "3.67.82",
+  "notes": "迟到早退结果加时段横条（迟到20分钟/早退30分钟）与迟到早退筛选；多日期按骑手+日期+迟到早退排序",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.82/fengshen-ext-v3.67.82.zip",
+  "published_at": "2026-12-23"
+}
