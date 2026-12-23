@@ -1,0 +1,6 @@
+{
+  "version": "3.67.81",
+  "notes": "修复迟到早退历史缓存未随口径失效：缓存版本升级，旧结果忽略并按最新口径重算",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.81/fengshen-ext-v3.67.81.zip",
+  "published_at": "2026-12-23"
+}
