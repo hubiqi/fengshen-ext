@@ -1,0 +1,6 @@
+{
+  "version": "3.67.78",
+  "notes": "质量运营迟到早退与平台报表对齐：整个班次从未上线（排班缺勤）的骑手不再计入迟到/早退",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.78/fengshen-ext-v3.67.78.zip",
+  "published_at": "2026-12-23"
+}
