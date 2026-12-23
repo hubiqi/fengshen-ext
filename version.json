@@ -1,0 +1,6 @@
+{
+  "version": "3.67.80",
+  "notes": "质量运营早退对齐平台：最后30分钟内整段无背单才判早退，送完最后一单后下线不再算早退",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.80/fengshen-ext-v3.67.80.zip",
+  "published_at": "2026-12-23"
+}
