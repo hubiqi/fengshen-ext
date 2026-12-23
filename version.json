@@ -1,0 +1,6 @@
+{
+  "version": "3.67.79",
+  "notes": "质量运营迟到改为只看前20分钟是否全程不在线（不管背单，仍剔除整段未上线）；修复迟到早退弹窗上下滑动失效",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.79/fengshen-ext-v3.67.79.zip",
+  "published_at": "2026-12-23"
+}
