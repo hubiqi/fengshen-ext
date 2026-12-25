@@ -1,0 +1,6 @@
+{
+  "version": "3.67.92",
+  "notes": "工具后台辅助停止按钮仅任务中可点，点击可立即终止任务并显示已终止",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.92/fengshen-ext-v3.67.92.zip",
+  "published_at": "2026-12-25"
+}
