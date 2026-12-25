@@ -1,0 +1,6 @@
+{
+  "version": "3.67.85",
+  "notes": "实时出勤迟到命中骑手剔除下线背单：前20分钟需全程不在线且0背单",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.85/fengshen-ext-v3.67.85.zip",
+  "published_at": "2026-12-25"
+}
