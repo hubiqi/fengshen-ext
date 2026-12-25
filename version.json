@@ -1,0 +1,6 @@
+{
+  "version": "3.67.86",
+  "notes": "撤回迟到命中剔除下线背单：前20分钟全程不在线即命中（不管有没有背单），保留四色进度条",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.86/fengshen-ext-v3.67.86.zip",
+  "published_at": "2026-12-25"
+}
