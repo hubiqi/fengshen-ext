@@ -1,0 +1,6 @@
+{
+  "version": "3.67.100",
+  "notes": "修复骑手影响分析 kpiSetStatus 未定义报错；明确数据源为考核运单明细导出接口并保留上次完整结果",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.100/fengshen-ext-v3.67.100.zip",
+  "published_at": "2026-12-26"
+}
