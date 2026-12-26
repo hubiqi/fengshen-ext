@@ -1,0 +1,6 @@
+{
+  "version": "3.67.104",
+  "notes": "绩效考核数据每日只更新一次：T-1数据已缓存后只读缓存，骑手分析缓存按数据日期保持24小时",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.104/fengshen-ext-v3.67.104.zip",
+  "published_at": "2026-12-26"
+}
