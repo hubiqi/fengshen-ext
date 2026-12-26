@@ -1,0 +1,6 @@
+{
+  "version": "3.67.99",
+  "notes": "绩效考核限频优化：主数据调用减少+3.6s间隔+5分钟缓存，骑手影响改手动2次导出并优雅限频提示",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.99/fengshen-ext-v3.67.99.zip",
+  "published_at": "2026-12-26"
+}
