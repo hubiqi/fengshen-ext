@@ -1,0 +1,244 @@
+/* 1:1 复刻 fengshen-data/assess_image.py 生成的考核看板 PNG
+   配色取自 review_image.py：C_HEAD_BG #2F5597 / C_LINE #000 / C_TOTAL_BG #FEF3E2
+   C_RED #B91C1C / C_ACCENT #C2410C / C_TITLE #1F2937 / C_TEXT #374151 / C_MUTED #6B7280 */
+
+* { box-sizing: border-box; }
+/* 字体统一用系统默认 UI 字体：macOS = SF Pro（西文/数字）+ 苹方（中文），
+   Windows = Segoe UI + 微软雅黑。不再优先使用老一代黑体，
+   避免中英文数字混排时字形不搭、小字号下发虚。 */
+html, body { margin: 0; padding: 0; background: #FFFFFF; color: #1F2937;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  font-weight: 400; }
+
+/* ---------------- 工具条（非看板画面） ---------------- */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 16px; padding: 10px 18px; background: #F3F4F6; border-bottom: 1px solid #E5E7EB; }
+.tb-left { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.tb-left strong { font-size: 14px; color: #1F2937; white-space: nowrap; }
+.tb-sub { font-size: 12px; color: #6B7280; line-height: 1.5; }
+.tb-right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.chk { font-size: 12px; color: #374151; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+button { font-size: 12px; padding: 6px 11px; border-radius: 5px; cursor: pointer;
+  white-space: nowrap; border: 1px solid #D1D5DB; background: #FFFFFF; color: #374151; }
+button:hover { background: #F9FAFB; }
+button.primary { background: #2F5597; color: #FFF; border-color: #2F5597; }
+button.primary:hover { background: #24457c; }
+button:disabled { opacity: .55; cursor: default; }
+
+/* 工具条：日期选择（左右箭头步进）+ 数据源标签（不属于导出画面），与出勤达成页同款 */
+.date-pick { font-size: 12px; color: #374151; display: inline-flex; align-items: center;
+  gap: 4px; white-space: nowrap; }
+.date-pick input[type="date"] { font-family: inherit; font-size: 12px; height: 28px;
+  padding: 4px 7px; border: 1px solid #D1D5DB; border-radius: 5px;
+  background: #FFFFFF; color: #1F2937; }
+/* 箭头用 CSS chevron 画，避免不同系统字体下的 ‹ › 字形差异 */
+.date-pick .date-step { width: 30px; height: 30px; flex: 0 0 30px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid #D1D5DB; border-radius: 6px; background: #FFFFFF; color: #4B5563;
+  transition: background .15s, border-color .15s, color .15s, box-shadow .15s; }
+.date-pick .date-step::before { content: ""; display: block; width: 7px; height: 7px;
+  border-left: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transition: transform .15s; }
+#btn-prev-day::before, #btn-prev-month::before, #btn-prev::before { transform: rotate(45deg); }
+#btn-next-day::before, #btn-next-month::before, #btn-next::before { transform: rotate(-135deg); }
+.date-pick .date-step:hover:not(:disabled) { background: #E8F1FD;
+  border-color: #93C5FD; color: #1D4ED8; }
+.date-pick .date-step:active:not(:disabled) { background: #DBEAFE; box-shadow: inset 0 1px 2px rgba(15,23,42,.12); }
+.date-pick .date-step:focus-visible { outline: 2px solid #3B82F6; outline-offset: 1px; }
+.date-pick .date-step:disabled { opacity: .38; background: #F9FAFB; cursor: not-allowed; }
+.mode-tag { font-size: 11.5px; line-height: 1; padding: 5px 9px; border-radius: 10px;
+  background: #E8F1FD; color: #1D4ED8; white-space: nowrap; }
+.mode-tag.history { background: #ECFDF5; color: #047857; }
+button.date-active { background: #2F5597; color: #FFFFFF; border-color: #2F5597; }
+button.date-active:hover { background: #24457c; }
+/* 「本月 / 今天」快捷按钮：当前已在该范围时高亮，给用户一个明确落点 */
+button.date-quick { display: inline-flex; align-items: center; gap: 5px; }
+button.date-quick .dq-dot { width: 6px; height: 6px; border-radius: 50%;
+  background: #C7D2E5; transition: background .15s; }
+button.date-quick.is-current { background: #2F5597; border-color: #2F5597; color: #FFFFFF; }
+button.date-quick.is-current:hover { background: #24457C; }
+button.date-quick.is-current .dq-dot { background: #7DD3FC; }
+
+.notice { margin: 10px 18px 0; padding: 9px 12px; border-radius: 5px; font-size: 12.5px;
+  line-height: 1.65; background: #FEF3E2; border: 1px solid #FCD9A8; color: #92400E; }
+.notice.blue { background: #EFF6FF; border-color: #BFDBFE; color: #1E40AF; }
+.progress-wrap { display: flex; align-items: center; gap: 10px; padding: 8px 18px 2px; }
+.progress-wrap[hidden] { display: none; }   /* v3.58.43：display:flex 会盖掉 [hidden]，取数完成后进度条不再露出「准备中…」 */
+.progress { flex: 1; height: 5px; background: #E5E7EB; border-radius: 3px; overflow: hidden; }
+.bar { height: 100%; width: 0; background: #2F5597; transition: width .25s; }
+.bar.done { background: #15803D; } .bar.err { background: #B91C1C; }
+.progress-text { font-size: 11.5px; color: #6B7280; min-width: 210px; text-align: right; white-space: nowrap; }
+
+/* ---------------- 看板画面：白底、固定逻辑宽度 1240、居中 ---------------- */
+.sheet { width: 1240px; max-width: 100%; margin: 0 auto; padding: 28px 0 36px; background: #FFFFFF; }
+.doc-title { font-size: 30px; font-weight: 700; text-align: center; color: #1F2937;
+  line-height: 1.35; padding-top: 12px; }
+.doc-sub { font-size: 16px; color: #6B7280; text-align: center; margin-top: 12px; line-height: 1.4; }
+.doc-note { font-size: 15px; color: #6B7280; text-align: center; margin-top: 10px; line-height: 1.5;
+  padding: 0 24px; }
+
+/* v3.57.36：横向滚到边界时不要继续把滚动传给外层（否则整个面板/页面会跟着左右晃） */
+.tbl-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+html, body { overscroll-behavior-x: none; }
+
+/* v3.57.89：所有表格容器统一支持左右滑动，并把滚动条常显出来
+   （macOS 默认是悬浮滚动条，不划一下看不见，容易以为表格不能左右拖） */
+.tbl-scroll, .rent-history-wrap, .rt-table-wrap, .td-table-wrap, .deduct-preview-wrap {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.tbl-scroll::-webkit-scrollbar,
+.rent-history-wrap::-webkit-scrollbar,
+.rt-table-wrap::-webkit-scrollbar,
+.td-table-wrap::-webkit-scrollbar,
+.deduct-preview-wrap::-webkit-scrollbar { width: 10px; height: 10px; }
+.tbl-scroll::-webkit-scrollbar-track,
+.rent-history-wrap::-webkit-scrollbar-track,
+.rt-table-wrap::-webkit-scrollbar-track,
+.td-table-wrap::-webkit-scrollbar-track,
+.deduct-preview-wrap::-webkit-scrollbar-track { background: #F3F6FB; border-radius: 6px; }
+.tbl-scroll::-webkit-scrollbar-thumb,
+.rent-history-wrap::-webkit-scrollbar-thumb,
+.rt-table-wrap::-webkit-scrollbar-thumb,
+.td-table-wrap::-webkit-scrollbar-thumb,
+.deduct-preview-wrap::-webkit-scrollbar-thumb {
+  background: #C3CFE2; border-radius: 6px; border: 2px solid #F3F6FB;
+}
+.tbl-scroll::-webkit-scrollbar-thumb:hover,
+.rent-history-wrap::-webkit-scrollbar-thumb:hover,
+.rt-table-wrap::-webkit-scrollbar-thumb:hover,
+.td-table-wrap::-webkit-scrollbar-thumb:hover,
+.deduct-preview-wrap::-webkit-scrollbar-thumb:hover { background: #9FB0C9; }
+table.tbl { border-collapse: collapse; table-layout: fixed; margin: 0 auto;
+  font-variant-numeric: tabular-nums; }
+table.tbl th, table.tbl td { border: 1px solid #000000; text-align: center;
+  vertical-align: middle; padding: 2px 3px; white-space: nowrap; }
+table.tbl thead th { background: #2F5597; color: #FFFFFF; font-weight: 700; font-size: 13px;
+  line-height: 1.25; height: 44px; }
+table.tbl tbody td { font-size: 13px; color: #374151; height: 40px; }
+table.tbl tbody td.name { color: #1F2937; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+table.tbl tbody tr.total td { background: #FEF3E2; color: #1F2937; font-weight: 700; }
+table.tbl .red { color: #B91C1C !important; font-weight: 700; }
+table.tbl .orange { color: #C2410C !important; font-weight: 700; }
+table.tbl .zero { color: #9CA3AF; }
+table.tbl .bold { font-weight: 700; }
+
+/* 表一：886px 宽，与原图一致 */
+table.t1 { width: 886px; min-width: 886px; margin-top: 22px; }
+table.t1 tbody td:first-child { font-size: 13px; }
+/* 表二：first 210 + 每个班次两个子列，总宽恒定 1218px（子列宽由 renderTable2 动态计算） */
+table.t2 { width: 1218px; min-width: 1218px; }
+table.t2 col.first { width: 210px; }
+table.t2 col.sub { width: 72px; }
+table.t2 thead tr:first-child th { height: 24px; font-size: 13px; }
+table.t2 thead tr:nth-child(2) th { height: 24px; font-size: 12px; }
+table.t2 tbody td { font-size: 13px; }
+table.t2 tbody td:first-child { font-size: 13px; }
+table.t2 tbody td.rate { font-size: 12px; font-weight: 700; }
+/* 班次变多时只压缩列宽，字号一律保持常规：
+   一级表头是 colspan=2，宽度 = 2 个子列（7/9/11 班次分别 144/112/90px），
+   足够放下 4 字班次名；最窄 45px 的子列也放得下「完单量」与百分比。
+   旧版把整张表压到 10/11px 是多余的，小字发虚、观感不像正常看板。 */
+
+.mat-title { width: 1218px; max-width: 100%; margin: 44px auto 10px; font-size: 20px;
+  font-weight: 700; color: #1F2937; line-height: 1.4; }
+.mt-note { font-weight: 700; }
+.scroll-hint { display: none; width: 1218px; max-width: 100%; margin: 0 auto 6px;
+  font-size: 12px; color: #6B7280; text-align: center; }
+.doc-foot { width: 1240px; max-width: 100%; margin: 44px auto 0; text-align: center;
+  font-size: 13px; color: #6B7280; line-height: 1.5; padding: 0 16px; }
+.doc-foot.small { margin-top: 8px; font-size: 12px; }
+
+/* ---------------- 附加区（不属于 PNG 画面） ---------------- */
+.extra { width: 1240px; max-width: 100%; margin: 28px auto 0; padding: 14px 18px;
+  border: 1px solid #E5E7EB; border-radius: 6px; background: #FCFCFD; }
+.extra-head { font-size: 14px; font-weight: 700; color: #1F2937; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.extra-head .hint { font-size: 12px; font-weight: 400; color: #6B7280; }
+.muted { color: #6B7280; }
+.bc-head { font-size: 13.5px; color: #374151; line-height: 1.8; }
+.bc-head b { color: #1F2937; font-size: 15px; }
+.bc-list { list-style: none; padding: 0; margin: 8px 0; display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; }
+.bc-list li { font-size: 13px; color: #374151; padding: 3px 0; display: flex; align-items: baseline; gap: 6px; }
+.bc-list li .num { display: inline-block; width: 20px; color: #9CA3AF; font-size: 12px; }
+.bc-list li .val { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.bc-list li.worst { color: #B91C1C; }
+.bc-tip { margin-top: 8px; font-size: 13px; color: #92400E; background: #FEF3E2;
+  border-radius: 4px; padding: 8px 10px; }
+.foot-meta { width: 1240px; max-width: 100%; margin: 14px auto 32px; font-size: 12px;
+  color: #6B7280; line-height: 1.7; padding: 0 4px; }
+
+/* 纯净看板模式：只保留与原图一致的画面 */
+body.clean .toolbar, body.clean .notice, body.clean .progress-wrap,
+body.clean .extra, body.clean .foot-meta { display: none !important; }
+body.clean .sheet { padding-top: 8px; }
+
+@media (max-width: 1260px) {
+  .sheet { padding-left: 12px; padding-right: 12px; }
+  .tbl-scroll { margin: 0 -12px; padding: 0 12px; }
+  .bc-list { grid-template-columns: 1fr; }
+  .scroll-hint { display: block; }
+  /* 语义边界换行，避免标题在「预估/单量」中间被截断 */
+  .mt-note { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; color: #6B7280; }
+  .doc-title { font-size: 24px; }
+  .doc-note, .doc-sub { font-size: 13px; }
+  .doc-foot { font-size: 12px; }
+}
+
+/* ---------------- 自动更新提示条（非看板画面） ---------------- */
+.tb-ver { font-size: 11px; color: #6B7280; background: #E5E7EB; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.update-banner { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+  margin: 10px 18px 0; padding: 10px 12px; border-radius: 6px;
+  background: #EFF6FF; border: 1px solid #BFDBFE; color: #1E40AF; font-size: 12.5px; }
+.update-banner[hidden] { display: none; }
+.ub-icon { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; background: #2F5597;
+  color: #FFF; font-size: 13px; font-weight: 700; text-align: center; line-height: 20px; }
+.ub-body { flex: 1 1 380px; min-width: 240px; line-height: 1.6; }
+.ub-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.ub-line strong { font-size: 13px; }
+.ub-meta { font-size: 11.5px; color: #6B7280; }
+.ub-notes { margin-top: 3px; color: #374151; }
+.ub-hint { margin-top: 6px; font-size: 12px; color: #15803D; }
+.ub-hint[hidden] { display: none; }
+.ub-hint.bad { color: #B91C1C; }
+.ub-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ub-actions button[hidden] { display: none; }
+/* 纯净看板用于截图，隐藏所有工具性质的内容 */
+body.clean .update-banner, body.clean .update-status { display: none !important; }
+
+/* 检查更新结果反馈：与横幅独立，无新版时也看得见 */
+.update-status { display: flex; align-items: center; gap: 8px; margin: 8px 18px 0;
+  padding: 6px 10px; border-radius: 5px; font-size: 12px; line-height: 1.5;
+  border: 1px solid #A7F3D0; background: #ECFDF5; color: #065F46; }
+.update-status[hidden] { display: none; }
+.update-status .us-icon { flex: 0 0 auto; font-weight: 700; }
+.update-status .us-text { flex: 1 1 auto; word-break: break-word; }
+.update-status .us-close { flex: 0 0 auto; border: 0; background: transparent; color: inherit;
+  font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer; opacity: .6; }
+.update-status .us-close:hover { opacity: 1; }
+.update-status.bad { border-color: #FECACA; background: #FEF2F2; color: #991B1B; }
+.update-status.new { border-color: #BFDBFE; background: #EFF6FF; color: #1E40AF; }
+.update-status.info { border-color: #E5E7EB; background: #F9FAFB; color: #374151; }
+
+/* 一键热更新弹层 */
+.hot-panel { position: fixed; right: 18px; bottom: 18px; z-index: 60; width: 440px; max-width: calc(100vw - 36px);
+  max-height: 70vh; overflow: auto; background: #FFF; border: 1px solid #CBD5E1; border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(15,23,42,.18); padding: 12px 14px; font-size: 12.5px; color: #1F2937; }
+.hot-panel[hidden] { display: none; }
+.hp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.hp-head strong { font-size: 13.5px; color: #1E40AF; }
+.hp-close { border: 0; background: transparent; font-size: 18px; line-height: 1; cursor: pointer; color: #9CA3AF; padding: 0 2px; }
+.hp-close:hover { color: #374151; }
+.hp-tip { margin: 0 0 8px; line-height: 1.6; color: #374151; }
+.hp-tip code, .hot-panel code { background: #F1F5F9; border-radius: 4px; padding: 1px 5px; font-size: 11.5px; color: #0F172A; }
+.hp-script { width: 100%; height: 200px; box-sizing: border-box; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px; line-height: 1.45; color: #0F172A; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 8px; white-space: pre; }
+.hp-actions { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.hp-copied { color: #15803D; font-size: 12px; }
+/* 纯净看板用于截图，隐藏所有工具性质的内容 */
+body.clean .hot-panel { display: none !important; }
+
+/* v3.58.61：热更新面板的自动更新开关 */
+.hp-auto { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #374151; margin: 2px 0 8px; cursor: pointer; user-select: none; }
+.hp-auto input { margin: 0; }

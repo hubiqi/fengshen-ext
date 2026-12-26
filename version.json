@@ -1,0 +1,6 @@
+{
+  "version": "3.67.95",
+  "notes": "修复戴盔检测日期跨度超过3天无法查询：按4个自然日自动分段查询合并，切到头盔检测默认日期为今天",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.95/fengshen-ext-v3.67.95.zip",
+  "published_at": "2026-12-26"
+}
