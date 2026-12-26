@@ -1,0 +1,6 @@
+{
+  "version": "3.67.106",
+  "notes": "绩效考核补全接单占比/单均复合超时秒数/出勤实际值，骑手榜改为单均复合超时(秒)=复合时长/超时单数",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.106/fengshen-ext-v3.67.106.zip",
+  "published_at": "2026-12-26"
+}
