@@ -1,0 +1,6 @@
+{
+  "version": "3.67.103",
+  "notes": "骑手影响/骑手日明细改为异步导出接口：提交整月任务、轮询导出记录、下载解析，解决接口繁忙",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.103/fengshen-ext-v3.67.103.zip",
+  "published_at": "2026-12-26"
+}
