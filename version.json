@@ -1,0 +1,6 @@
+{
+  "version": "3.67.101",
+  "notes": "绩效考核新增骑手日明细分析（UB骑手日明细导出接口，分5天片导出），区分导出超限与限频",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.101/fengshen-ext-v3.67.101.zip",
+  "published_at": "2026-12-26"
+}
