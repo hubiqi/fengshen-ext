@@ -1,0 +1,6 @@
+{
+  "version": "3.67.96",
+  "notes": "修复抽检照片日期框与开始按钮id冲突导致点日期自动导出：日期框改名，仅点开始提取才导出",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.96/fengshen-ext-v3.67.96.zip",
+  "published_at": "2026-12-26"
+}
