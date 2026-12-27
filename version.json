@@ -1,0 +1,6 @@
+{
+  "version": "3.67.108",
+  "notes": "修复 aux.js 保留文件名导致 Chrome 无法加载扩展：重命名 aux-tools.js / aux-tools-hook.js 并加入扩展包构建白名单",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.108/fengshen-ext-v3.67.108.zip",
+  "published_at": "2026-12-27"
+}
