@@ -1,0 +1,6 @@
+{
+  "version": "3.67.109",
+  "notes": "修复骑手分析页面无响应/No SW：不再复用平台30MB自动导出，改为直接fetch下载并限制16MB解析上限",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.109/fengshen-ext-v3.67.109.zip",
+  "published_at": "2026-12-27"
+}
