@@ -1,0 +1,6 @@
+{
+  "version": "3.67.110",
+  "notes": "骑手影响补全不满意率影响（投诉/差评/索赔按口径分摊）、缓存长期有效默认读缓存、补充分摊口径说明",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.110/fengshen-ext-v3.67.110.zip",
+  "published_at": "2026-12-27"
+}
