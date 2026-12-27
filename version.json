@@ -1,0 +1,6 @@
+{
+  "version": "3.67.107",
+  "notes": "修复骑手分析卡死：仅复用数据日期后的成功导出文件，下载加超时与直接fetch兜底，数据日期显示实际T-1",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.107/fengshen-ext-v3.67.107.zip",
+  "published_at": "2026-12-27"
+}
