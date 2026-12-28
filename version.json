@@ -1,0 +1,6 @@
+{
+  "version": "3.67.115",
+  "notes": "场景明细新增单均复合时长得分列（按23/10/5秒阈值换算）",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.115/fengshen-ext-v3.67.115.zip",
+  "published_at": "2026-12-28"
+}
