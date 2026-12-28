@@ -1,0 +1,6 @@
+{
+  "version": "3.67.118",
+  "notes": "趋势弹窗支持日单独得分趋势/累计得分趋势两种模式，日单独得分按当天数据计算",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.118/fengshen-ext-v3.67.118.zip",
+  "published_at": "2026-12-28"
+}
