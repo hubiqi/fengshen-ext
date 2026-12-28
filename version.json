@@ -1,0 +1,6 @@
+{
+  "version": "3.67.122",
+  "notes": "迟到早退核对24/25数据：早退剔除最后30分钟全程不在线且无背单；迟到不改为仅背单算在线",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.122/fengshen-ext-v3.67.122.zip",
+  "published_at": "2026-12-28"
+}
