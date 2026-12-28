@@ -1,0 +1,6 @@
+{
+  "version": "3.67.120",
+  "notes": "修正出勤加分趋势：接入UB时段明细+达标线系数按考核口径计算每日/累计出勤加分",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.120/fengshen-ext-v3.67.120.zip",
+  "published_at": "2026-12-28"
+}
