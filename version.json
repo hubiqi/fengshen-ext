@@ -1,0 +1,6 @@
+{
+  "version": "3.67.113",
+  "notes": "修正骑手榜单均复合超时口径：复合超时/有效完单（全量考核单），不再除以非准时单数",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.113/fengshen-ext-v3.67.113.zip",
+  "published_at": "2026-12-28"
+}
