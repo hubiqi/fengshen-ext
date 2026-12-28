@@ -1,0 +1,6 @@
+{
+  "version": "3.67.119",
+  "notes": "趋势弹窗日单独/累计改为显示方式切换，所有数据维度均支持两种口径",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.119/fengshen-ext-v3.67.119.zip",
+  "published_at": "2026-12-28"
+}
