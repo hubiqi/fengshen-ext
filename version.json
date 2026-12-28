@@ -1,0 +1,6 @@
+{
+  "version": "3.67.114",
+  "notes": "场景明细新增单均复合时长(秒)列（按场景汇总总复合超时/完单量）",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.114/fengshen-ext-v3.67.114.zip",
+  "published_at": "2026-12-28"
+}
