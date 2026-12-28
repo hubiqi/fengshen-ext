@@ -1,0 +1,6 @@
+{
+  "version": "3.67.112",
+  "notes": "骑手影响改为导出解析全量考核运单明细（流式解析 25万+行），修复导出基线复用与商圈片匹配，缓存迁移 chrome.storage.local",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.112/fengshen-ext-v3.67.112.zip",
+  "published_at": "2026-12-28"
+}
