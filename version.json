@@ -1,0 +1,6 @@
+{
+  "version": "3.67.123",
+  "notes": "车电审核不通过：列表/详情显示站点，新增含站点与三张详情照片的 Excel 导出",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.123/fengshen-ext-v3.67.123.zip",
+  "published_at": "2026-12-30"
+}
