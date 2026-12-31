@@ -1,0 +1,6 @@
+{
+  "version": "3.67.124",
+  "notes": "修复车电审核导出漏图：兼容拍侧前方/侧后方45度照片及合影标题差异",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.124/fengshen-ext-v3.67.124.zip",
+  "published_at": "2026-12-31"
+}
