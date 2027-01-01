@@ -1,0 +1,6 @@
+{
+  "version": "3.67.125",
+  "notes": "修复实时出勤迟到命中：前20分钟不在线含下班背单，只认workStatus在线状态",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.125/fengshen-ext-v3.67.125.zip",
+  "published_at": "2027-01-01"
+}
