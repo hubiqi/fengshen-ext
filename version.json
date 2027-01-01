@@ -1,0 +1,6 @@
+{
+  "version": "3.67.126",
+  "notes": "修复出勤达成T0非排班达标/非排班出勤未达标显示—：改用今日实时考勤快照预估",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.126/fengshen-ext-v3.67.126.zip",
+  "published_at": "2027-01-01"
+}
