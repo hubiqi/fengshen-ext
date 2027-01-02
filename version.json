@@ -1,0 +1,6 @@
+{
+  "version": "3.67.127",
+  "notes": "修复绩效考核：电联/IM/拜访三项按接口实际字段动态显示（1月已取消不再计分）；时段有效出勤加分兼容92%达标线并按UB时段明细正确计算",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.127/fengshen-ext-v3.67.127.zip",
+  "published_at": "2027-01-02"
+}
