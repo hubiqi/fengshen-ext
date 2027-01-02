@@ -1,0 +1,6 @@
+{
+  "version": "3.67.130",
+  "notes": "修复远端界面出勤达成T-1三列不出数：KPI请求直接走扩展代理，不再先直连白耗平台限频额度",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.130/fengshen-ext-v3.67.130.zip",
+  "published_at": "2027-01-02"
+}
