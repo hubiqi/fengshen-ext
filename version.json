@@ -1,0 +1,6 @@
+{
+  "version": "3.67.128",
+  "notes": "修复出勤达成T-1历史页达标异常列偶发读取失败：瞬时失败自动退避重试并缩短限流冷却，失败不再误显示0人",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.128/fengshen-ext-v3.67.128.zip",
+  "published_at": "2027-01-02"
+}
