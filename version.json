@@ -1,0 +1,6 @@
+{
+  "version": "3.67.129",
+  "notes": "修复远端界面地理围栏未加载到围栏数据：外壳JSON请求改走静默桥接，恢复11站点104网格",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.129/fengshen-ext-v3.67.129.zip",
+  "published_at": "2027-01-02"
+}
