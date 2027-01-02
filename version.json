@@ -1,0 +1,6 @@
+{
+  "version": "3.67.131",
+  "notes": "出勤达成 T0 炸班明细弹窗新增在线状态 / 有效时长列（间隔 10 秒两次实时考勤对比）",
+  "download": "https://github.com/hubiqi/fengshen-ext/releases/download/v3.67.131/fengshen-ext-v3.67.131.zip",
+  "published_at": "2027-01-02"
+}
